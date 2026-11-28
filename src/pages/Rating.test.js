@@ -56,7 +56,7 @@ test('second week keeps its own dates and shows when the results are final',asyn
 test('the guilds tab loads the whole directory with descriptions and WebP artwork', async () => {
  GetGuildCatalog.mockResolvedValue([
    {id: 1, name: 'Следопыты', description: 'Охраняем тропы', influence: 9, members: 4,
-     members_limit: 10, artwork_url: '/guild/catalog/1/artwork/0123456789abcdef.webp'},
+     members_limit: 10, artwork_url: '/guild/catalog/1/artwork/0123456789abcdef/webp'},
    {id: 0, name: 'Ночная стража', description: '', influence: 0, members: 1},
  ]);
  await render();
@@ -70,7 +70,7 @@ test('the guilds tab loads the whole directory with descriptions and WebP artwor
  expect(active.textContent).toContain('Ночная стража');
  expect(active.textContent).toContain('Описание пока не добавлено.');
  const image = active.querySelector('img');
- expect(image.getAttribute('src')).toMatch(/\/api\/guild\/catalog\/1\/artwork\/.*\.webp$/);
+ expect(image.getAttribute('src')).toMatch(/\/api\/guild\/catalog\/1\/artwork\/.*\/webp$/);
  await act(async () => image.dispatchEvent(new Event('error')));
  expect(active.querySelector('img')).toBeNull();
  expect(active.textContent).toContain('Следопыты');
