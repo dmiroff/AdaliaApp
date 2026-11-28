@@ -33,6 +33,13 @@ export const GetEventRating = async () => {
   return response.data;
 };
 
+export const GetGuildCatalog = async (signal) => {
+  const response = await apiClient.get('/guild/catalog', { signal });
+  const guilds = response.data?.data;
+  if (!Array.isArray(guilds)) throw new Error('Некорректный ответ каталога гильдий');
+  return guilds;
+};
+
 export const GetGrandGame = async () => {
   try {
     const response = await apiClient.get(`/grandgame`, {

@@ -1,4 +1,5 @@
 import EventRatingPanel from '../components/EventRatingPanel';
+import GuildCatalogPanel from '../components/GuildCatalogPanel';
 import { useState, useEffect } from "react";
 import { GetRating, GetGrandGame, GetTournament, GetEventRating } from "../http/GetData";
 import Tab from "react-bootstrap/Tab";
@@ -209,6 +210,11 @@ const Rating = () => {
             </Container>
           </Tab>
         ))}
+        <Tab eventKey="Гильдии" title="Гильдии" className="fantasy-tab-content" mountOnEnter>
+          <Container className="fantasy-paper p-3 mt-3">
+            <GuildCatalogPanel />
+          </Container>
+        </Tab>
       </Tabs>
     </div>
   );

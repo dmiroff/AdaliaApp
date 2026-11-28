@@ -1,0 +1,24 @@
+.guild-catalog-art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 13 / 8;
+  object-fit: cover;
+  display: block;
+  background-color: #243340;
+}
+
+.guild-catalog-placeholder {
+  display: grid;
+  place-items: center;
+  color: #e3c07a;
+  font-size: clamp(2rem, 7vw, 3.5rem);
+}
+
+.guild-catalog-name,
+.guild-catalog-description {
+  overflow-wrap: anywhere;
+}
+
+.guild-catalog-description {
+  white-space: pre-line;
+}

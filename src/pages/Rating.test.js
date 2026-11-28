@@ -2,8 +2,8 @@ import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {act} from 'react-dom/test-utils';
 import Rating from './Rating';
-import {GetRating,GetGrandGame,GetTournament,GetEventRating} from '../http/GetData';
-jest.mock('../http/GetData',()=>({GetRating:jest.fn(),GetGrandGame:jest.fn(),GetTournament:jest.fn(),GetEventRating:jest.fn()}));
+import {GetRating,GetGrandGame,GetTournament,GetEventRating,GetGuildCatalog} from '../http/GetData';
+jest.mock('../http/GetData',()=>({GetRating:jest.fn(),GetGrandGame:jest.fn(),GetTournament:jest.fn(),GetEventRating:jest.fn(),GetGuildCatalog:jest.fn()}));
 jest.mock('../utils/Helpers',()=>({dict_translator:{rating_skills:'Навыки'}}));
 let root,container;
 global.IS_REACT_ACT_ENVIRONMENT=true;
@@ -50,4 +50,28 @@ test('second week keeps its own dates and shows when the results are final',asyn
  expect(container.textContent).toContain('Неделя 2 из 2: 2 ноября — 8 ноября');
  expect(container.textContent).toContain('Итоги: 9 ноября, 00:00 МСК');
  expect(container.textContent).toContain('Зачёт завершён. Результаты сохранены');
+});
+
+
+test('the guilds tab loads the whole directory with descriptions and WebP artwork', async () => {
+ GetGuildCatalog.mockResolvedValue([
+   {id: 1, name: 'Следопыты', description: 'Охраняем тропы', influence: 9, members: 4,
+     members_limit: 10, artwork_url: '/guild/catalog/1/artwork/0123456789abcdef.webp'},
+   {id: 0, name: 'Ночная стража', description: '', influence: 0, members: 1},
+ ]);
+ await render();
+ expect(GetGuildCatalog).not.toHaveBeenCalled();
+ const tab = [...container.querySelectorAll('[role=tab]')].find((element) => element.textContent === 'Гильдии');
+ await act(async () => tab.click());
+ expect(GetGuildCatalog).toHaveBeenCalledTimes(1);
+ const active = container.querySelector('.tab-pane.active');
+ expect(active.textContent).toContain('Следопыты');
+ expect(active.textContent).toContain('Охраняем тропы');
+ expect(active.textContent).toContain('Ночная стража');
+ expect(active.textContent).toContain('Описание пока не добавлено.');
+ const image = active.querySelector('img');
+ expect(image.getAttribute('src')).toMatch(/\/api\/guild\/catalog\/1\/artwork\/.*\.webp$/);
+ await act(async () => image.dispatchEvent(new Event('error')));
+ expect(active.querySelector('img')).toBeNull();
+ expect(active.textContent).toContain('Следопыты');
 });
