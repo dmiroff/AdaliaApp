@@ -110,20 +110,17 @@ test('the public tree switches from a starting class to T2 and follows its T3 pa
   expect(origin().value).toBe('Жрец');
 });
 
-test('illustrated Oathbreaker can be found in the full T3 catalogue and in the Paladin branch', async () => {
+test('Oathbreaker is absent from the public T3 catalogue and the Paladin branch', async () => {
   await mount('/help#дерево-классов');
   const t3 = [...container.querySelectorAll('.class-guide__tiers button')].find(button => button.textContent === 'Т3');
   act(() => t3.click());
   const origin = container.querySelector('#class-guide-parent');
-  const findOathbreaker = () => [...container.querySelectorAll('.class-guide__card')]
-    .find(card => card.querySelector('strong').textContent === 'Клятвопреступник');
+  const classNames = () => [...container.querySelectorAll('.class-guide__card strong')]
+    .map(name => name.textContent);
   expect(origin.value).toBe('');
-  expect(findOathbreaker().querySelector('img').getAttribute('src')).toContain('/help-images/classes/t3/');
+  expect(classNames()).not.toContain('Клятвопреступник');
   act(() => Simulate.change(origin, { target: { value: 'Паладин' } }));
-  const oathbreaker = findOathbreaker();
-  expect(oathbreaker.querySelector('small').textContent).toContain('после особой истории');
-  expect(oathbreaker.textContent).toContain('Разрыв обета');
-  const fullCard = oathbreaker.querySelector('a');
-  expect(decodeURIComponent(fullCard.getAttribute('href'))).toBe('/help-images/classes/t3-cards/Клятвопреступник.webp');
+  expect(classNames()).toContain('Рыцарь обета');
+  expect(classNames()).not.toContain('Клятвопреступник');
   expect([...origin.options].map(option => option.value)).not.toContain('Жрец Смерти');
 });
