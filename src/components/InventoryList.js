@@ -14,6 +14,7 @@ import {browseLocalItems, itemFilterOptions} from '../utils/localItemBrowse';
 import { MassTransferModal, MassDropModal, MassSellModal } from "../components/MassTransferModal";
 import "./InventoryList.css";
 
+const defaultBrowse = emptyBrowse();
 const inventoryFields = [...Object.keys(itemFieldNames), 'favorite'];
 const inventorySearch = {threshold:0.4};
 
@@ -21,7 +22,7 @@ const InventoryList = observer(() => {
   const { user } = useContext(Context);
   const [playerData, setPlayerData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [browse, setBrowse] = useState(emptyBrowse);
+  const browse = user.inventoryBrowse ?? defaultBrowse;
   const [loadError, setLoadError] = useState(false);
   const [user_inventory, setUserInventory] = useState({});
   const items = useMemo(() => Object.entries(withFavorites(user_inventory, playerData))
@@ -206,8 +207,9 @@ const InventoryList = observer(() => {
         onClick={identifyAll}>
         {identifying ? `Распознаём… ${identifiedCount}` : `Распознать всё (${unidentifiedCount})`}
       </button>}
-      <ItemFilters categoryShortcuts initialValue={browse} label="Фильтры инвентаря" options={filterOptions} fields={inventoryFields}
-        onApply={setBrowse} result={`Найдено: ${results.length} из ${items.length}`} />
+      <ItemFilters key={user.user.id} categoryShortcuts initialValue={browse} label="Фильтры инвентаря"
+        options={filterOptions} fields={inventoryFields} onApply={value => user.setInventoryBrowse(value)}
+        result={`Найдено: ${results.length} из ${items.length}`} />
       {/* Панель массовых операций */}
       {selectedItems.size > 0 && (
         <div className="mass-operations-panel mb-3 p-3">

@@ -1,4 +1,4 @@
-import { makeAutoObservable } from "mobx";
+import { makeAutoObservable, observable } from "mobx";
 
 export default class UserStore {
     constructor() {
@@ -6,11 +6,12 @@ export default class UserStore {
         this._user_id = 0;
         this._player_data = {};
         this._inventory_new = {};
+        this._inventoryBrowse = null;
         this._filters = [];
         this._selected_type = null;
         this._loading = false;
         this._polygonOnly = false;
-        makeAutoObservable(this);
+        makeAutoObservable(this, {_inventoryBrowse: observable.ref});
     }
 
     setIsAuth(bool) {
@@ -21,13 +22,11 @@ export default class UserStore {
     get PolygonOnly() { return this._polygonOnly; }
 
     setUser(user) {
-        if (typeof user === 'object' && user.id) {
-            this._user_id = user.id;
-        } else if (typeof user === 'number') {
-            this._user_id = user;
-        } else {
-            this._user_id = parseInt(user) || 0;
-        }
+        const id = typeof user === 'object' && user?.id
+            ? user.id
+            : typeof user === 'number' ? user : parseInt(user) || 0;
+        if (String(id) !== String(this._user_id)) this._inventoryBrowse = null;
+        this._user_id = id;
     }
 
     setPlayer(player_data) {
@@ -36,6 +35,10 @@ export default class UserStore {
 
     setPlayerInventory(inventory_new) {
         this._inventory_new = inventory_new || {};
+    }
+
+    setInventoryBrowse(browse) {
+        this._inventoryBrowse = browse;
     }
 
     setSelectedType(selected_type) {
@@ -93,6 +96,10 @@ export default class UserStore {
         return this._inventory_new || {};
     }
     
+    get inventoryBrowse() {
+        return this._inventoryBrowse;
+    }
+
     get selected_type() {
         return this._selected_type;
     }

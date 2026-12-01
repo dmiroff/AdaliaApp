@@ -2,6 +2,7 @@ import React from 'react';
 import { act } from 'react-dom/test-utils';
 import { createRoot } from 'react-dom/client';
 import { Context } from '../index';
+import UserStore from '../store/UserStore';
 import GetDataById from '../http/GetData';
 import InventoryList from './InventoryList';
 
@@ -35,7 +36,7 @@ test('selection survives search changes and mass transfer receives hidden and vi
     '112': { name: 'Железная руда', count: 8, type: 'goods' },
     '414': { name: 'Каменная пластина', count: 6, type: 'goods' }
   } } });
-  const user = { setPlayer: jest.fn(), setPlayerInventory: jest.fn() };
+  const user = new UserStore();
   try {
     await act(async () => root.render(<Context.Provider value={{ user }}><InventoryList /></Context.Provider>));
     click('Найти руду');
