@@ -47,6 +47,44 @@ test('combines filters against the metadata supplied by the castle API', async (
   expect(panel.getByRole('status')).toHaveTextContent('Найдено: 3 из 3');
 });
 
+test.each([
+  ['В замок', 'Фильтры инвентаря для переноса в замок'],
+  ['Из замка', 'Фильтры склада замка'],
+])('filters cursed items with legacy names in the %s tab', async (tab, label) => {
+  const items = [
+    {name: 'Проклятый Шумоподавляющий Капюшон Попугая+14 Малодушия', type: 'head'},
+    {name: 'ПРОКЛЯТОЕ Оголовье', type: 'head', corrupted: null},
+    {name: 'Загадочный шлем', type: 'head', corrupted: true},
+    {name: 'Огнестойкий Шлем Совы+16 (р)', type: 'head', corrupted: false},
+    {name: 'Обычные сапоги', type: 'boots'},
+  ].map((item, index) => ({...item, id: index + 1, count: 1, weight: 1}));
+  const [hood, circlet, marked, regular] = items;
+  await act(async () => {
+    renderCastle(items, {inventory_new: Object.fromEntries(items.map(item => [item.id, item]))});
+  });
+  const tabName = new RegExp(tab);
+  fireEvent.click(screen.getByRole('tab', {name: tabName}));
+  const content = within(await screen.findByRole('tabpanel', {name: tabName}));
+  const filters = within(content.getByRole('form', {name: label}));
+  fireEvent.change(filters.getByLabelText('Тип предмета'), {target: {value: 'head'}});
+  fireEvent.click(filters.getByText('Дополнительные фильтры'));
+  fireEvent.click(filters.getByRole('button', {name: 'Добавить условие'}));
+  fireEvent.change(filters.getByLabelText('Поле фильтра 1'), {target: {value: 'corrupted'}});
+  fireEvent.change(filters.getByLabelText('Значение'), {target: {value: 'false'}});
+
+  expect(filters.getByRole('status')).toHaveTextContent('Найдено: 1 из 5');
+  expect(content.getByText(regular.name)).toBeInTheDocument();
+  expect(content.queryByText(hood.name)).not.toBeInTheDocument();
+  expect(content.getByRole('button', {name: 'Выбрать всё (1)'})).toBeEnabled();
+
+  fireEvent.change(filters.getByLabelText('Значение'), {target: {value: 'true'}});
+  expect(filters.getByRole('status')).toHaveTextContent('Найдено: 3 из 5');
+  expect(content.getByText(hood.name)).toBeInTheDocument();
+  expect(content.getByText(circlet.name)).toBeInTheDocument();
+  expect(content.getByText(marked.name)).toBeInTheDocument();
+  expect(content.queryByText(regular.name)).not.toBeInTheDocument();
+});
+
 test('favorites are filtered by player item IDs and dropped from a pending deposit', async () => {
   const favorite = {name: 'Волевой Шлем Попугая+10', count: 1, weight: 1, type: 'head'};
   const regular = {name: 'Обычный шлем', count: 1, weight: 1, type: 'head'};

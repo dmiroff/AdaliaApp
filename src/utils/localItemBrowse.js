@@ -4,6 +4,7 @@ import {booleanFields, browseConditions, itemOptionLabel, numericFields} from '.
 const weaponTypes = ['right_hand', 'left_hand', 'secondary_weapon'];
 const armorTypes = ['head', 'breast_armor', 'cloak', 'gloves', 'leg_armor', 'boots', 'belt', 'arm_armor'];
 const consumableTypes = ['food', 'potion', 'potions', 'scroll', 'scrolls', 'consumable_items'];
+const cursedItemName = /^проклят(?:ый|ая|ое|ые)(?:\s|$)/iu;
 const normalize = value => String(value ?? '').toLocaleLowerCase('ru').replace(/ё/g, 'е');
 const isTrue = value => value === true || value === 'true' || Number(value) > 0;
 const numberValue = value => Number(value) || 0;
@@ -18,6 +19,9 @@ function matchesCategory(item, category) {
 
 function matchesCondition(item, {field, operator, value}) {
     const actual = item[field];
+    if (field === 'corrupted' && (actual == null || actual === '')) {
+        return cursedItemName.test(String(item.name ?? '').trimStart()) === (value === 'true');
+    }
     if (booleanFields.includes(field)) return isTrue(actual) === (value === 'true');
     if (!numericFields.includes(field)) return String(actual || 'none') === value;
     const left = numberValue(actual);
