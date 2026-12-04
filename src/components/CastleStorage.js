@@ -22,6 +22,7 @@ import GetDataById from "../http/GetData";
 import ItemFilters from './ItemFilters';
 import {emptyBrowse, itemFieldNames} from '../utils/itemBrowseFields';
 import {browseLocalItems, itemFilterOptions} from '../utils/localItemBrowse';
+import {isFavoriteItem} from '../utils/favorites';
 import { dict_translator } from "../utils/Helpers";
 import "./CastleStorage.css";
 import { 
@@ -29,7 +30,7 @@ import {
   MassTransferFromCastleModal 
 } from './CastleStorageModal';
 
-const inventoryFields = [...Object.keys(itemFieldNames), 'equipped'];
+const inventoryFields = [...Object.keys(itemFieldNames), 'equipped', 'favorite'];
 const storageFields = [...Object.keys(itemFieldNames), 'added_by'];
 const castleSearch = {keys:['name', 'description', 'nameAndDescription'], threshold:0.4,
   minMatchCharLength:2, ignoreLocation:true};
@@ -413,8 +414,8 @@ const CastleStorage = observer(() => {
 
   const inventoryItems = useMemo(() => Object.entries(playerInventory)
     .filter(([, item]) => item && typeof item === 'object')
-    .map(([id, item]) => ({...item, id, equipped:equippedItemsSet.has(id)})),
-    [playerInventory, equippedItemsSet]);
+    .map(([id, item]) => ({...item, id, equipped: equippedItemsSet.has(id), favorite: isFavoriteItem(playerData, id)})),
+    [playerInventory, playerData, equippedItemsSet]);
   const inventoryOptions = useMemo(() => itemFilterOptions(inventoryItems), [inventoryItems]);
   const storageOptions = useMemo(() => itemFilterOptions(storageItems), [storageItems]);
   const filteredInventory = useMemo(() => browseLocalItems(inventoryItems, inventoryBrowse, castleSearch), [inventoryItems, inventoryBrowse]);
@@ -454,6 +455,13 @@ const CastleStorage = observer(() => {
   const selectAllFilteredInventory = () => {
     const allIds = filteredInventory.map(item => item.id);
     setSelectedInventoryItems(new Set(allIds));
+  };
+
+  const applyInventoryBrowse = (browse) => {
+    setInventoryBrowse(browse);
+    if (browse.extra.some(condition => condition.field === 'favorite' && condition.value === 'false')) {
+      setSelectedInventoryItems(selected => new Set([...selected].filter(id => !isFavoriteItem(playerData, id))));
+    }
   };
 
   const selectAllFilteredStorage = () => {
@@ -705,7 +713,7 @@ const CastleStorage = observer(() => {
                         )}
 
                         <ItemFilters initialValue={inventoryBrowse} label="Фильтры инвентаря для переноса в замок" fields={inventoryFields} options={inventoryOptions}
-                          onApply={setInventoryBrowse} result={`Найдено: ${filteredInventory.length} из ${inventoryItems.length}`} />
+                          onApply={applyInventoryBrowse} result={`Найдено: ${filteredInventory.length} из ${inventoryItems.length}`} />
                         {selectedInventoryItems.size === 0 &&
                           <Button className="mb-3" variant="outline-primary" type="button"
                             onClick={selectAllFilteredInventory} disabled={!filteredInventory.length}>

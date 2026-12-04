@@ -27,6 +27,7 @@ export const MassTransferToCastleModal = ({
       };
     });
     setItemsWithQuantity(initialItems);
+    setAlert(null);
   }, [selectedItems, inventory]);
 
   const handleQuantityChange = useCallback((itemId, quantity) => {
