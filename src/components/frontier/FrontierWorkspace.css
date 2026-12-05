@@ -1,0 +1,480 @@
+.map-page.frontier-page {
+  max-width: 90rem;
+  --bs-gutter-x: clamp(1rem, 3vw, 2rem);
+}
+.frontier-region-tabs {
+  display: flex;
+  gap: .25rem;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: .85rem;
+  padding: .25rem;
+  border: 1px solid #5b686e;
+  border-radius: .75rem;
+  background: #162833;
+}
+.frontier-region-tabs button {
+  min-height: 40px;
+  padding: .35rem .7rem;
+  border: 0;
+  border-radius: .55rem;
+  background: transparent;
+  color: #e8e1cf;
+  box-shadow: none;
+  font: 600 .85rem/1.2 system-ui, sans-serif;
+}
+.frontier-region-tabs button[aria-pressed=true],
+.frontier-region-tabs button:hover {
+  background: #ebcf96;
+  color: #182b36;
+}
+.frontier-workspace {
+  --frontier-ink: #edf2f1;
+  --frontier-muted: #b6c4c9;
+  --frontier-bg: #142630;
+  --frontier-panel: #1d3440;
+  --frontier-border: #415b66;
+  --frontier-accent: #f0cd89;
+  border: 1px solid #a68e66;
+  border-radius: 1.1rem;
+  background: #f7ecd8;
+}
+.frontier-command.frontier-workspace--map {
+  padding: clamp(.55rem, 1.4vw, 1rem);
+  border-color: #50636a;
+  background: var(--frontier-bg);
+  color: var(--frontier-ink);
+}
+.frontier-workspace > .frontier-command-heading { padding: .2rem .2rem .55rem; }
+.frontier-workspace > .frontier-command-heading h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.8vw, 2rem);
+  font-weight: 650;
+  line-height: 1.18;
+}
+.frontier-workspace-refresh, .frontier-workspace .frontier-command-tabs button {
+  min-height: 42px;
+  padding: .3rem .66rem;
+  border: 1px solid #aa956d;
+  border-radius: .55rem;
+  background: #f7edd1;
+  color: #382b17;
+  cursor: pointer;
+  font: 600 .85rem/1.2 system-ui, sans-serif;
+}
+.frontier-workspace--map > .frontier-command-heading .frontier-workspace-refresh,
+.frontier-workspace--map .frontier-command-tabs button {
+  box-shadow: none;
+  background: #203643;
+  border-color: #4a636e;
+  color: var(--frontier-ink);
+  font-family: system-ui, sans-serif;
+}
+.frontier-workspace .frontier-command-tabs {
+  flex-wrap: nowrap;
+  overflow: auto;
+  align-items: stretch;
+  gap: .35rem;
+  margin: .4rem 0 .85rem;
+  padding: .17rem;
+  scrollbar-width: thin;
+}
+.frontier-workspace .frontier-command-tabs button {
+  flex: 0 0 auto;
+  min-height: 42px;
+  white-space: nowrap;
+}
+.frontier-workspace .frontier-command-tabs button[aria-pressed=true],
+.frontier-workspace .frontier-command-tabs button:hover {
+  background: var(--frontier-accent);
+  border-color: var(--frontier-accent);
+  color: #172833;
+}
+.frontier-workspace-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .95rem;
+  margin-top: .35rem;
+  font: .85rem/1.4 system-ui, sans-serif;
+}
+.frontier-workspace--map .frontier-workspace-totals,
+.frontier-workspace--map .frontier-note { color: var(--frontier-muted); }
+.frontier-workspace--map .frontier-workspace-totals strong { color: var(--frontier-ink); margin-left: .2rem; }
+.frontier-workspace-refresh:disabled { opacity: .65; cursor: default; }
+
+.frontier-workspace .frontier-tactical-map {
+  padding: 0;
+  color: var(--frontier-ink);
+  font-family: system-ui, sans-serif;
+}
+.frontier-tactical-map {
+  --frontier-ink: #edf2f1;
+  --frontier-muted: #b6c4c9;
+  --frontier-bg: #142630;
+  --frontier-panel: #1d3440;
+  --frontier-border: #415b66;
+  --frontier-accent: #f0cd89;
+}
+.frontier-tactical-map .frontier-map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .3rem .6rem;
+  padding: .5rem .75rem;
+  border: 1px solid var(--frontier-border);
+  border-bottom: 0;
+  border-radius: .85rem .85rem 0 0;
+  background: #1b323e;
+}
+.frontier-map-toolbar h3 { margin: 0; font-size: 1rem; font-weight: 650; }
+.frontier-map-controls { display: flex; flex-wrap: wrap; gap: .35rem; }
+.frontier-tactical-map .frontier-map-popover { position: relative; border: 0; padding: 0; }
+.frontier-map-popover > summary {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 42px;
+  padding: 0 .65rem;
+  border: 1px solid #506b77;
+  border-radius: .55rem;
+  color: var(--frontier-ink);
+  font-size: .83rem;
+  cursor: pointer;
+  list-style: none;
+}
+.frontier-map-popover > summary::-webkit-details-marker { display: none; }
+.frontier-map-popover > summary::after { content: '⌄'; color: var(--frontier-accent); }
+.frontier-map-popover[open] > summary { background: #2e4a57; }
+.frontier-map-popover-body {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + .35rem);
+  right: 0;
+  box-sizing: border-box;
+  width: min(18rem, 79vw);
+  max-height: 45vh;
+  overflow: auto;
+  padding: .65rem;
+  border: 1px solid #5c737c;
+  border-radius: .65rem;
+  background: #182e3a;
+  color: var(--frontier-ink);
+  box-shadow: 0 .6rem 1.4rem #0d1d2599;
+}
+.frontier-map-popover-body label { display: flex; align-items: center; gap: .55rem; min-height: 2rem; cursor: pointer; }
+.frontier-map-popover-body input { accent-color: var(--frontier-accent); }
+.frontier-map-popover-body input[type=search] {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #738e97;
+  border-radius: .48rem;
+  padding: .3rem .55rem;
+  background: #102430;
+  color: var(--frontier-ink);
+  font: inherit;
+}
+.frontier-map-popover-body input[type=search]::placeholder { color: #a7bcc3; }
+.frontier-map-popover-body p { margin: .45rem 0 0; }
+.frontier-tactical-map .frontier-map-popover-body details { margin-top: .45rem; padding: .45rem; border-color: var(--frontier-border); }
+.frontier-tactical-map .frontier-map-popover-body .frontier-legend { gap: .35rem; display: grid; }
+.frontier-sector-results, .frontier-operation-list, .frontier-route-steps {
+  list-style: none;
+  margin: .5rem 0 0;
+  padding: 0;
+}
+.frontier-sector-results button {
+  display: flex;
+  gap: .4rem;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-top: 1px solid #38515f;
+  background: transparent;
+  color: var(--frontier-ink);
+  text-align: left;
+}
+.frontier-sector-results button:hover { background: #29424e; }
+.frontier-sector-results span { color: var(--frontier-muted); font-size: .78rem; }
+:where(.frontier-tactical-map, .frontier-region-tabs) :is(button,input,summary,[role=button]):focus-visible {
+  outline: 2px solid #ffd88a;
+  outline-offset: 2px;
+}
+
+.frontier-tactical-layout {
+  display: grid;
+  min-width: 0;
+  border: 1px solid var(--frontier-border);
+  border-radius: 0 0 .85rem .85rem;
+  background: var(--frontier-bg);
+}
+.frontier-tactical-layout--sidebar { grid-template-columns: minmax(0, 1fr) clamp(17rem, 26vw, 22rem); }
+.frontier-map-viewport { position: relative; min-width: 0; }
+.frontier-workspace .frontier-tactical-map .frontier-map-canvas {
+  height: clamp(26rem, 67vh, 47rem);
+  max-height: none;
+  border: 0;
+  border-radius: 0 0 0 .85rem;
+  background: #344b54;
+}
+.frontier-map-viewport > .frontier-tools {
+  position: absolute;
+  left: .65rem;
+  bottom: .65rem;
+  max-width: calc(100% - 1.3rem);
+  margin: 0;
+  padding: .3rem;
+  gap: .22rem;
+  border: 1px solid #698388;
+  border-radius: .7rem;
+  background: #122734f2;
+  box-shadow: 0 .35rem 1.1rem #12252266;
+}
+.frontier-map-viewport > .frontier-tools button {
+  padding: .28rem .58rem;
+  border: 1px solid #476371;
+  border-radius: .45rem;
+  background: #1d3542;
+  color: #f3eddf;
+  font: 600 .78rem/1.15 system-ui, sans-serif;
+  box-shadow: none;
+}
+.frontier-map-viewport > .frontier-tools button:is(:hover, :focus-visible) { background: #ebcf96; color: #162a36; }
+.frontier-map-route-hit, .frontier-map-marker { cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) {
+  .frontier-highlighted-route { animation: frontier-route-direction .95s linear infinite; }
+  @keyframes frontier-route-direction { to { stroke-dashoffset: -44; } }
+}
+
+.frontier-tactical-sidebar {
+  min-width: 0;
+  max-height: clamp(26rem, 67vh, 47rem);
+  padding: .65rem;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  border-left: 1px solid var(--frontier-border);
+  color: var(--frontier-ink);
+}
+.frontier-operations h3 { margin: 0; font-size: 1rem; font-weight: 650; }
+.frontier-operations { padding: .15rem; }
+.frontier-operation-filters { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .55rem; }
+.frontier-operation-filters button,
+.frontier-preview-actions button {
+  min-height: 38px;
+  padding: .25rem .52rem;
+  border: 1px solid var(--frontier-border);
+  border-radius: .48rem;
+  background: #213944;
+  color: var(--frontier-ink);
+  cursor: pointer;
+  font: 600 .77rem/1.2 system-ui, sans-serif;
+}
+.frontier-operation-filters button[aria-pressed=true],
+.frontier-preview-actions button:hover { background: var(--frontier-accent); color: #182832; }
+.frontier-operation-list { display: grid; gap: .4rem; }
+.frontier-operation-row {
+  display: grid;
+  gap: .25rem;
+  width: 100%;
+  min-height: 56px;
+  padding: .52rem .6rem;
+  border: 1px solid var(--frontier-border);
+  border-radius: .55rem;
+  background: #1c3440;
+  color: var(--frontier-muted);
+  text-align: left;
+  font: .79rem/1.28 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.frontier-operation-row:is(:hover,[aria-pressed=true]) { border-color: #e3c587; background: #294653; }
+.frontier-operation-row[aria-pressed=true] { box-shadow: inset 3px 0 var(--frontier-accent); }
+.frontier-operation-row-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .5rem; }
+.frontier-operation-row-title strong { color: var(--frontier-ink); font-size: .88rem; }
+.frontier-operation-status { color: #cad7db; font: 650 .71rem/1.3 system-ui, sans-serif; }
+.frontier-operation-status[data-status=march], .frontier-operation-status[data-status=moving] { color: #a9ddd5; }
+.frontier-operation-status[data-status=battle] { color: #ffc2b0; }
+.frontier-operations-empty { color: var(--frontier-muted); font-size: .84rem; margin: .6rem 0; }
+.frontier-last-battle {
+  display: grid;
+  gap: .2rem;
+  width: 100%;
+  min-height: 52px;
+  margin-top: .65rem;
+  padding: .45rem .6rem;
+  border: 1px solid #6b695e;
+  border-radius: .55rem;
+  background: #34372d;
+  color: #fae3b2;
+  font: .81rem/1.25 system-ui, sans-serif;
+  text-align: left;
+}
+.frontier-last-battle:hover { background: #414536; }
+
+.frontier-tactical-map .frontier-sector-panel {
+  margin-bottom: .75rem;
+  border: 1px solid #557581;
+  background: #1b333f;
+  color: var(--frontier-ink);
+}
+.frontier-tactical-map .frontier-sector-heading { padding: .58rem .7rem; background: #263f4c; border-color: #4f6b77; }
+.frontier-tactical-map .frontier-sector-heading h3 { font-weight: 660; font-size: 1rem; }
+.frontier-tactical-map .frontier-sector-heading p { color: var(--frontier-muted); font-size: .82rem; }
+.frontier-tactical-map .frontier-sector-close { border: 0; background: none; color: var(--frontier-ink); }
+.frontier-tactical-map .frontier-sector-body { padding: .65rem; }
+.frontier-tactical-map .frontier-sector-route { background: #304954; color: var(--frontier-ink); }
+.frontier-tactical-map .frontier-sector-body .btn-outline-secondary { border-color: #8097a0; color: #e0edea; }
+.frontier-tactical-map .frontier-sector-body .btn-outline-secondary:hover { background: #ecce92; color: #1a2c35; }
+.frontier-tactical-map .frontier-sector-body .form-select { margin-top: .15rem; }
+.frontier-tactical-map .frontier-sector-details { border-color: var(--frontier-border); }
+.frontier-operation-place { font-size: .94rem; font-weight: 650; overflow-wrap: anywhere; }
+.frontier-operation-place span { color: var(--frontier-accent); padding: 0 .25rem; }
+.frontier-operation-units { color: var(--frontier-muted); font-size: .81rem; margin: .25rem 0; }
+.frontier-tactical-map .frontier-preview-roster { margin: .5rem 0; padding: .45rem; border-color: var(--frontier-border); font-size: .8rem; }
+.frontier-preview-roster ul { margin: .35rem 0 0; padding-left: 1.15rem; }
+.frontier-transition-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .12rem .45rem;
+  margin-top: .55rem;
+  padding: .5rem;
+  border-radius: .45rem;
+  background: #132732;
+  font-size: .77rem;
+}
+.frontier-transition-time strong { color: var(--frontier-accent); font-variant-numeric: tabular-nums; }
+.frontier-transition-time small { width: 100%; color: var(--frontier-muted); }
+.frontier-route-progress { margin: .65rem 0 .25rem; font-size: .76rem; color: var(--frontier-muted); }
+.frontier-route-progress > div { display: flex; justify-content: space-between; gap: .25rem; }
+.frontier-route-progress progress { display: block; width: 100%; height: .42rem; accent-color: #c8d7a1; }
+.frontier-route-steps { display: grid; gap: .18rem; max-height: 11.25rem; overflow: auto; scrollbar-width: thin; }
+.frontier-route-steps button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: .25rem .5rem;
+  border: 1px solid var(--frontier-border);
+  border-radius: .45rem;
+  background: #213d4a;
+  color: var(--frontier-ink);
+  font-size: .82rem;
+}
+.frontier-route-steps li[data-step=past] button { color: #b6c4c9; }
+.frontier-route-steps button[aria-current=step] { background: #ece0ba; color: #1b313a; }
+.frontier-route-steps button:hover { border-color: var(--frontier-accent); }
+.frontier-preview-actions { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .55rem; }
+.frontier-preview-actions button { min-height: 44px; flex: 1 1 7rem; }
+.frontier-admin-workspace > .frontier-command-card { margin: .65rem 0; }
+.frontier-admin-workspace > .frontier-command-card p { margin-bottom: .45rem; font-size: .86rem; }
+.frontier-admin-workspace > .frontier-command-card .btn { margin: 0; }
+.frontier-polygon-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: .55rem 1rem;
+  margin-bottom: .65rem;
+}
+.frontier-command .frontier-polygon-instructions,
+.frontier-command .frontier-polygon-controls {
+  position: relative;
+  padding: .5rem;
+  font-size: .82rem;
+}
+.frontier-polygon-perspective { flex: 1 1 12rem; max-width: 22rem; }
+.frontier-polygon-clock p { margin: 0 0 .25rem; font-size: .8rem; }
+.frontier-polygon-intervals { display: flex; flex-wrap: wrap; gap: .3rem; }
+.frontier-polygon-intervals button {
+  min-width: 42px;
+  min-height: 44px;
+  border: 1px solid #aa956d;
+  border-radius: .48rem;
+  padding: .2rem .48rem;
+  background: #e9dab6;
+  color: #302719;
+  font: 600 .81rem/1.1 system-ui,sans-serif;
+}
+.frontier-polygon-intervals button:hover { background: #d9c491; }
+.frontier-polygon-controls p, .frontier-polygon-instructions p { margin: .4rem 0; }
+
+.frontier-report-modal .modal-header {
+  background: #233e4d;
+  color: #f3eddf;
+  padding: .85rem 1rem;
+}
+.frontier-report-modal .btn-close { filter: invert(1); opacity: .8; }
+.frontier-battle-outcome {
+  padding: .68rem .8rem;
+  border: 1px solid #bbab85;
+  border-radius: .55rem;
+  background: #f2e4bf;
+}
+.frontier-report-modal .frontier-battle-composition section { border-top: 3px solid #925746; }
+.frontier-report-modal .frontier-battle-composition section[data-side='2'] { border-top-color: #467779; }
+.frontier-battle-composition section header { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .55rem; }
+.frontier-battle-composition section header span { margin-left: auto; font-size: .82rem; }
+.frontier-battle-composition section progress { display: block; width: 100%; height: .42rem; margin-bottom: .65rem; accent-color: #9c5d4a; }
+.frontier-battle-composition section[data-side='2'] progress { accent-color: #477a79; }
+.frontier-battle-log > summary { cursor: pointer; font-weight: 650; }
+.frontier-battle-log-tools { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .5rem; }
+.frontier-battle-log-tools :is(button,input) {
+  border: 1px solid #9a8660;
+  border-radius: .43rem;
+  padding: 0 .45rem;
+  background: #f9f2dd;
+  color: #2b302b;
+  font-size: .83rem;
+}
+.frontier-battle-log-tools button[aria-pressed=true] { color: white; background: #2c4a59; border-color: #2c4a59; }
+.frontier-battle-log-tools input { flex: 1 1 9rem; min-width: 0; min-height: 44px; }
+.frontier-battle-log p { margin: .4rem 0; font-size: .8rem; }
+.frontier-battle-log ul {
+  overflow: auto;
+  max-height: 40dvh;
+  list-style: none;
+  padding: .15rem 0;
+  margin: 0;
+  font-size: .9rem;
+}
+.frontier-battle-log li { padding: .42rem .45rem; border-top: 1px solid #c9b993; }
+.frontier-battle-log li[data-kind=loss] { background: #f2d9cb; }
+.frontier-battle-log li[data-kind=effect] { background: #ebebd7; }
+
+@media (max-width: 850px) {
+  .frontier-tactical-layout--sidebar { grid-template-columns: minmax(0, 1fr); }
+  .frontier-tactical-sidebar { max-height: none; border-left: 0; border-top: 1px solid var(--frontier-border); }
+  .frontier-workspace .frontier-tactical-map .frontier-map-canvas {
+    height: clamp(20rem, 57dvh, 32rem);
+    min-height: 0;
+    border-radius: 0;
+    scroll-margin-top: 4.5rem;
+  }
+  .frontier-tactical-map .frontier-sector-panel {
+    position: fixed;
+    z-index: 1031;
+    right: max(.45rem, env(safe-area-inset-right));
+    left: max(.45rem, env(safe-area-inset-left));
+    bottom: max(.45rem, env(safe-area-inset-bottom));
+    margin-bottom: 0;
+    box-shadow: 0 .5rem 1.5rem #182b36aa;
+  }
+  body.has-mobile-bottom-nav .frontier-tactical-map .frontier-sector-panel { bottom: calc(5.2rem + env(safe-area-inset-bottom)); }
+  .frontier-tactical-map .frontier-sector-body { max-height: min(44dvh, 24rem); }
+  .frontier-operations { max-height: 24rem; overflow: auto; }
+  .frontier-operation-filters button { min-height: 44px; }
+}
+@media (max-width: 540px) {
+  .frontier-region-tabs { width: 100%; }
+  .frontier-region-tabs button { flex: 1 1 0; min-height: 44px; }
+  .frontier-map-controls { width: 100%; justify-content: space-between; }
+  .frontier-map-popover-body { left: 0; right: auto; }
+  .frontier-map-controls .frontier-map-popover:last-child .frontier-map-popover-body { left: auto; right: 0; }
+  .frontier-map-controls .frontier-map-popover:only-child .frontier-map-popover-body { left: 0; right: auto; }
+  .frontier-map-toolbar h3 { font-size: .92rem; }
+  .frontier-map-viewport > .frontier-tools { bottom: .4rem; left: .4rem; }
+}

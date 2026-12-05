@@ -24,13 +24,17 @@ const Map = observer(() => {
     ...(admin ? [['polygon','Полигон админа']] : []),
   ];
   const region = tabs.find(([id]) => id === params.get('view'))?.[0] || 'westlands';
+  const workspace = mirror && region!=='world';
+  const RegionButton = workspace ? 'button' : Button;
   return (
-    <Container className="map-page mt-3">
+    <Container className={`map-page mt-3${workspace?' frontier-page':''}`}>
       <Row className="d-flex justify-content-center align-items-center mb-4">
         <Col xs={12} md={12} lg={12}>
-          <h1 className="fantasy-text-gold text-center mb-4">🗺️ Карта Мира</h1>
-          <div className="d-flex gap-2 mb-3 flex-wrap">{tabs.map(([id,title]) =>
-            <Button key={id} aria-pressed={region===id} onClick={() => setParams({view:id})}>{title}</Button>)}</div>
+          {!workspace&&<h1 className="fantasy-text-gold text-center mb-4">🗺️ Карта Мира</h1>}
+          <nav aria-label="Разделы карты" className={workspace?'frontier-region-tabs':'d-flex gap-2 mb-3 flex-wrap'}>
+            {tabs.map(([id,title]) =>
+              <RegionButton type="button" key={id} aria-pressed={region===id} onClick={() => setParams({view:id})}>{title}</RegionButton>)}
+          </nav>
           {region==='westlands' && (mirror ? <FrontierCommand/> : <FrontierMap/>)}
           {region==='world' && <InteractiveMap/>}
           {region==='polygon' && <FrontierPolygon/>}

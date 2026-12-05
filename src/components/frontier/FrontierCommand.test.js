@@ -185,7 +185,7 @@ test('a base raid report names the participating troops and explains an early de
    participants:[
     {side:1,source:'n9',name:'Местный отряд n9',units:[{id:'118',name:'Эхо-ворон',count:3}]},
     {side:2,source:'home:0',name:'Гарнизон поселения',guild_name:'Тестовая гильдия',units:[{id:'123',name:'Элементаль Звука',count:2}]}
-   ],log:['Элементаль Звука поглощает атаку']
+   ],log:['⚔ Жук Грома наносит 7 урона','💚 Элементаль Звука поглощает атаку','☠ Жук Грома повержен']
   }}:{...fixture,events:[{id:'e1',title:'Автобой завершён',battle:'b1'}]}
  }));
  await render();await click('Донесения');await click('Отчёт о бое');
@@ -196,6 +196,12 @@ test('a base raid report names the participating troops and explains an early de
  expect(dialog.querySelector('.frontier-battle-composition section').textContent).toContain('Эхо-ворон × 3');
  expect(dialog.textContent).toContain('Гарнизон поселения · Тестовая гильдия');
  expect(dialog.textContent).toContain('Элементаль Звука × 2');
+ await click('Эффекты');
+ const log=dialog.querySelector('[aria-label="События боя"]');
+ expect(log.textContent).toContain('Элементаль Звука поглощает атаку');
+ expect(log.textContent).not.toContain('наносит 7');
+ await act(async()=>Simulate.change(dialog.querySelector('input[type=search]'),{target:{value:'дракон'}}));
+ expect(dialog.textContent).toContain('Записей 0 из 3');
 });
 
 

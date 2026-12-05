@@ -138,3 +138,27 @@ test('tapping selects a sector, dragging and pinching do not, and the same selec
  expect(onSector).toHaveBeenLastCalledWith(second.id);
  expect(api.post).not.toHaveBeenCalled();
 });
+
+test('opening a march on the tactical map keeps the map open and zooms to a chosen step',async()=>{
+ const [from,next,target]=grid.sectors.map(sector=>sector.id);
+ const strategy={guild_id:1,clock:1794000000,
+   armies:[{id:'a1',name:'Дозор',status:'march',at:from,units:{1:2}}],
+   orders:[{id:'o1',owner:1,kind:'army',army:'a1',target,step:0,path:[from,next,target],next:1794000060}]};
+ const onArmy=jest.fn(),onSector=jest.fn();
+ await act(async()=>root.render(<FrontierMap tactical polygon onSector={onSector} onArmy={onArmy} strategy={strategy}/>));
+ const svg=container.querySelector('svg');
+ const route=svg.querySelector('[data-frontier-route="o1"] path');
+ const tap={pointerId:1,clientX:108,clientY:100,button:0};
+ await act(async()=>{Simulate.pointerDown(route,tap);Simulate.pointerUp(svg,tap);});
+ const preview=container.querySelector('[aria-label="Сведения об операции"]');
+ expect(preview.textContent).toContain('Дозор');
+ expect(preview.textContent).toContain('1 мин 0 с');
+ expect(preview.querySelector('[aria-current=step]').textContent).toContain(from);
+ expect(onArmy).not.toHaveBeenCalled();
+ expect(onSector).not.toHaveBeenCalled();
+ const before=svg.getAttribute('viewBox');
+ await act(async()=>Simulate.click(preview.querySelectorAll('.frontier-route-steps button')[1]));
+ expect(svg.getAttribute('viewBox')).not.toBe(before);
+ await click('Открыть в «Армиях»');
+ expect(onArmy).toHaveBeenCalledWith('a1');
+});

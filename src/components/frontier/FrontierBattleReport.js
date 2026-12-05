@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {Modal} from 'react-bootstrap';
 
 const battleNames = {
@@ -13,6 +13,35 @@ const scoreEndings = {
   round_limit: 'Достигнут предел раундов.',
 };
 const number = value => Number(value).toLocaleString('ru-RU', {maximumFractionDigits: 3});
+const logFilters = [['all', 'Все'], ['hit', 'Удары'], ['effect', 'Эффекты'], ['loss', 'Потери']];
+
+function logKind(line) {
+  if (line.startsWith('☠')) return 'loss';
+  if (/^[⚔💥]/u.test(line)) return 'hit';
+  if (/^[✨💚♻]/u.test(line)) return 'effect';
+  return 'other';
+}
+
+function BattleLog({rows, defaultOpen}) {
+  const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLocaleLowerCase('ru-RU');
+  const visible = rows.map((line, index) => ({line,index,kind:logKind(line)}))
+    .filter(({line,kind}) => (filter === 'all' || filter === kind) && line.toLocaleLowerCase('ru-RU').includes(query));
+  return <details className="frontier-battle-log" open={defaultOpen || undefined}>
+    <summary>Журнал боя</summary>
+    <div className="frontier-battle-log-tools" aria-label="Фильтр журнала боя">
+      {logFilters.map(([id,label]) => <button key={id} type="button" aria-pressed={filter === id}
+        onClick={() => setFilter(id)}>{label}</button>)}
+      <input type="search" value={search} onChange={event => setSearch(event.target.value)}
+        aria-label="Поиск по журналу боя" placeholder="Найти в журнале"/>
+    </div>
+    <p role="status">Записей {visible.length} из {rows.length}</p>
+    {!!visible.length && <ul aria-label="События боя">
+      {visible.map(({line,index,kind}) => <li key={index} data-kind={kind}>{line}</li>)}
+    </ul>}
+  </details>;
+}
 
 export default function FrontierBattleReport({report, guildId, onHide}) {
   const result = report?.result;
@@ -23,22 +52,26 @@ export default function FrontierBattleReport({report, guildId, onHide}) {
   const title = battleNames[report?.kind];
   const cancelled = report?.status === 'cancelled' || result?.winner === null;
   const reward = result?.recruitment_rewards?.[guildId] || 0;
-  return <Modal className="frontier-operation-modal" backdropClassName="frontier-operation-backdrop"
+  return <Modal className="frontier-operation-modal frontier-report-modal" backdropClassName="frontier-operation-backdrop"
     show={!!report} onHide={onHide} size="lg">
     <Modal.Header closeButton>
       <Modal.Title>{title ? `${title} · ${report.sector}` : `Автобой ${report?.sector || ''}`}</Modal.Title>
     </Modal.Header>
     <Modal.Body>
       {result ? <>
-        <p><strong>{cancelled ? 'Бой отменён.' : result.winner === 1 ? 'Победили атакующие.' :
+        <p className="frontier-battle-outcome"><strong>{cancelled ? 'Бой отменён.' : result.winner === 1 ? 'Победили атакующие.' :
           result.winner === 2 ? 'Победили защитники.' : 'Ничья.'}</strong>
           {!cancelled && ` Раундов ${result.rounds}.`}</p>
         {scoreEnding && <p>{scoreEnding} Исход определён по доле оставшихся ОЗ
           {health?.length === 2 && ` — ${number(health[0])}% у атакующих и ${number(health[1])}% у защитников`}.</p>}
         {reward > 0 && <p>Эссенция найма вашей гильдии: +{number(reward / 1e6)}</p>}
         {!!participantGroups.length && <div className="frontier-battle-composition">
-          {[1, 2].map(side => <section key={side}>
-            <h4>{side === 1 ? 'Атакующие' : 'Защитники'}</h4>
+          {[1, 2].map(side => <section key={side} data-side={side}>
+            <header><h4>{side === 1 ? 'Атакующие' : 'Защитники'}</h4>
+              {Number.isFinite(health?.[side-1]) && <span>{number(health[side-1])}% ОЗ</span>}
+            </header>
+            {Number.isFinite(health?.[side-1]) && <progress max={100} value={health[side-1]}
+              aria-label={side===1?'Остаток ОЗ атакующих':'Остаток ОЗ защитников'}/>}
             {participantGroups.filter(group => group.side === side).map(group => <div key={group.source}>
               <strong>{group.name}{group.guild_name && ` · ${group.guild_name}`}</strong>
               {!!group.players && <p>Сопровождающие игроки · {group.players}</p>}
@@ -49,10 +82,8 @@ export default function FrontierBattleReport({report, guildId, onHide}) {
             {!participantGroups.some(group => group.side === side) && <p>Войска отсутствуют.</p>}
           </section>)}
         </div>}
-        {!!result.log?.length && <details open={!participantGroups.length || undefined}>
-          <summary>Журнал боя</summary>
-          <pre className="frontier-fight-log">{result.log.join('\n')}</pre>
-        </details>}
+        {!!result.log?.length && <BattleLog key={report.id||report.at}
+          rows={result.log} defaultOpen={!participantGroups.length}/>}
       </> : <p>Бой рассчитывается.</p>}
     </Modal.Body>
   </Modal>;

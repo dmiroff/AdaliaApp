@@ -3,13 +3,13 @@ import {Alert,Button,Form,Modal} from 'react-bootstrap';
 import api from '../../http/apiClient';
 import FrontierBattleReport from './FrontierBattleReport';
 import FrontierMap from './FrontierMap';
+import {locationName} from './FrontierOperations';
 import FrontierEconomy from './FrontierEconomy';
 import FrontierSectorActions,{marchActions as actions} from './FrontierSectorActions';
 import {isFrontierObservationHost} from './observation';
 import './FrontierCommand.css';
 const n=v=>Number(v||0).toLocaleString('ru-RU',{maximumFractionDigits:2});
 const when=v=>v?new Date(v*1000).toLocaleString('ru-RU'):'—';
-const locationName=id=>id?.startsWith('base:')?'Поселение':id;
 const resources={food:'Провиант',essence:'Эссенция содержания',gold:'Монеты',daleons:'Далеоны',112:'Железная руда',114:'Брёвна',115:'Мешок угля',116:'Песчаник',117:'Мешок песка',118:'Стекло',119:'Доски',120:'Сталь',121:'Каменный блок',influence:'Влияние'};
 const statuses={idle:'На стоянке',garrison:'Гарнизон',march:'В походе',battle:'В бою',convoy:'Охраняет караван',escort:'Охраняет караван',returned:'Возвращён в гарнизон',destroyed:'Уничтожен',isolated:'Отрезан от базы',moving:'В пути',held:'Проход закрыт',proposed:'Предложен',active:'Действует',broken:'Расторгнут',finished:'Завершена',offered:'Предложена',shipping:'Доставка',accepted:'Принят',rejected:'Отклонён',expired:'Истёк',lost:'Потерян',delivered:'Доставлен',cancelled:'Отменён',completed:'Выполнен',blocked:'Заблокирован'};
 const treaties={nap:'Пакт о ненападении',alliance:'Союз',passage:'Право прохода',truce:'Перемирие'};
@@ -60,6 +60,7 @@ export default function FrontierCommand({polygon=null}){
  const [isAdmin,setIsAdmin]=useState(false),[testConfirm,setTestConfirm]=useState(false),[testRunning,setTestRunning]=useState(false),[testResult,setTestResult]=useState(null),[testError,setTestError]=useState('');
  const [pending,setPending]=useState(()=>stored(storageKey)),[busy,setBusy]=useState(false),[report,setReport]=useState(null);
  const [formFromMap,setFormFromMap]=useState(false);
+ const [mapArmy,setMapArmy]=useState('');
  const armyHeading=useRef(null),focusArmyHeading=useRef(false);
  const [name,setName]=useState(''),[commander,setCommander]=useState('player'),[units,setUnits]=useState({}),[days,setDays]=useState('2'),[action,setAction]=useState('capture'),[reserve,setReserve]=useState(null),[escort,setEscort]=useState('');
  const [sectorEscort,setSectorEscort]=useState(null);
@@ -117,6 +118,7 @@ export default function FrontierCommand({polygon=null}){
   }
  }
  const armyRoute=routesByArmy.get(army);
+ const latestBattle=[...(data?.events||[])].reverse().find(event=>event.battle&&event.winner!==undefined);
  const openArmy=id=>{
   focusArmyHeading.current=true;
   setArmy(id);
@@ -190,8 +192,19 @@ export default function FrontierCommand({polygon=null}){
     </details>}
   </FrontierSectorActions>;
  };
- return <ResourceNames.Provider value={resourceNames}><section className="frontier-command fantasy-paper" aria-label="Приказы гильдии">
-  <div className="frontier-command-heading"><h2>{polygon?'Приказы тестовой гильдии':'Гильдия и Дикие Земли'}</h2>{!polygon&&<Button disabled={loading||busy} onClick={()=>load()}>{loading?'Загрузка…':'Обновить'}</Button>}</div>
+ return <ResourceNames.Provider value={resourceNames}><section className={`frontier-command frontier-workspace${tab==='map'?' frontier-workspace--map':''}`} aria-label="Приказы гильдии">
+  <div className="frontier-command-heading">
+    <div><h2>{data?.guild_name||(polygon?'Приказы тестовой гильдии':'Дикие Земли')}</h2>
+      {data?.available&&<div className="frontier-workspace-totals">
+        <span>Секторы <strong>{ownSectors.length}</strong></span>
+        <span>Отряды <strong>{armies.length}</strong></span>
+        {marchingCount>0&&<span>В походе <strong>{marchingCount}</strong></span>}
+        {data.syncing&&<span>Идёт автобой</span>}
+      </div>}
+    </div>
+    {!polygon&&<button type="button" className="frontier-workspace-refresh" disabled={loading||busy}
+      onClick={()=>load()}>{loading?'Загрузка…':'Обновить'}</button>}
+  </div>
   {error&&<Alert variant="danger" role="alert">{error}</Alert>}{notice&&<Alert variant="success" role="status">{notice}</Alert>}
   {!data&&!error&&<p role="status">Собираем донесения…</p>}{data?.available===false&&<p className="frontier-note" role="status">{data.reason}</p>}
   {data?.available&&<>
@@ -199,37 +212,16 @@ export default function FrontierCommand({polygon=null}){
       {[
         ['map','Карта и разведка'],['armies','Армии'],['supply','Поставки и торговля'],
         ['wars','Войны и договоры'],['treasury','Казна'],['journal','Донесения']
-      ].map(([id,title])=><Button key={id} aria-pressed={tab===id}
-        onClick={()=>{setTab(id);if(id!=='armies')setFormFromMap(false);setResource('food');setAmount('');}}>{title}</Button>)}
+      ].map(([id,title])=><button type="button" key={id} aria-pressed={tab===id}
+        onClick={()=>{setTab(id);setMapArmy('');if(id!=='armies')setFormFromMap(false);setResource('food');setAmount('');}}>{title}</button>)}
     </div>
-    <p><strong>{data.guild_name}</strong> · Секторы {ownSectors.length} · Отряды {armies.length}
-      {marchingCount>0&&` · В походе ${marchingCount}`}
-      {data.syncing?' · Идёт автобой':''}</p>
   </>}
-  {tab==='map'&&<FrontierMap strategy={data?.available?data:null} polygon={!!polygon}
+  {tab==='map'&&<FrontierMap tactical strategy={data?.available?data:null} polygon={!!polygon}
     onPolygonColour={polygon?.submit} onStrategyChange={setData} activeSector={sector}
     onSector={data?.available?selectSector:null} renderSector={renderSector}
-    activeArmy={army} onArmy={data?.available?openArmy:null}/>}
+    activeArmy={army} focusArmy={mapArmy} onArmy={data?.available?openArmy:null}
+    battle={latestBattle} onReport={viewReport}/>}
   {data?.available&&<>
-  {tab==='map'&&<div className="frontier-map-activity">
-    {data.orders.length>0&&<div>
-      <h3>Разведчики и походы</h3>
-      {data.orders.map(o=>{
-       const marchingArmy=armies.find(item=>item.id===o.army);
-       return <div key={o.id} className="frontier-map-order">
-        {marchingArmy
-         ? <Button variant="link" onClick={()=>openArmy(marchingArmy.id)}>{marchingArmy.name||marchingArmy.id} → {locationName(o.target)}</Button>
-         : <span>{o.kind==='scout'?'Разведчик':'Поход'} → {locationName(o.target)}</span>}
-        <NextTransition route={o}/>
-       </div>;
-      })}
-    </div>}
-    {!!data.enemy_armies?.length&&<div>
-      <h3>Чужие отряды в наблюдении</h3>
-      {data.enemy_armies.map(a=><p key={a.id}>{a.owner===null?'Обитатели Диких Земель':guild(a.owner)}
-        {' · '}{a.at} · {statuses[a.status]||a.status} · {Object.values(a.units||{}).reduce((x,y)=>x+y,0)} бойцов</p>)}
-    </div>}
-  </div>}
   {tab==='armies'&&<>
    <h3 ref={armyHeading} className="frontier-army-heading" tabIndex={-1}>Отряды гильдии</h3>
    {armies.length ? <ul className="frontier-army-list">
@@ -246,7 +238,10 @@ export default function FrontierCommand({polygon=null}){
      </li>;
     })}
    </ul> : <p>Действующих отрядов нет.</p>}
-   {a&&<div className="frontier-command-card" aria-label="Сведения об отряде"><h3>{a.name||a.id}</h3>
+   {a&&<div className="frontier-command-card" aria-label="Сведения об отряде">
+   <div className="frontier-command-heading"><h3>{a.name||a.id}</h3>
+    <Button variant="outline-secondary" onClick={()=>{setMapArmy(a.id);setTab('map');}}>Показать на карте</Button>
+   </div>
    {armyRoute?.path?.length>1&&<p>Оставшийся маршрут {armyRoute.path.slice(armyRoute.step).map(locationName).join(' → ')}</p>}
    <p>{a.castle_supply?'Обеспечение замка без линии снабжения':a.connected?'Есть связь с базой':'Нет линии снабжения'} · Готовность {n(a.readiness*100)}%</p><p>{Object.entries(a.units).map(([id,count])=>`${data.unit_names[id]||id}: ${count}`).join(', ')}</p><p>Запас: <Cargo values={a.supply}/></p><p>Содержание за сутки: <Cargo values={a.daily}/></p><p>Груз: <Cargo values={a.cargo}/></p><p>Индекс силы: {n(a.strength)}. Он не является вероятностью победы.</p>
    <p>Сопровождение: {(a.players||[]).map(id=>data.players.find(p=>p.id===id)?.name||id).join(', ')||'нет игроков'}{a.hero?` · герой ${a.hero.name}`:''}</p>

@@ -12,7 +12,8 @@ const travelStatus = {idle:'На стоянке', march:'В походе', garri
   moving:'В пути', held:'Остановлен'};
 const actions = {patrol:'Перейти в свободный сектор', capture:'Захватить сектор', raid:'Совершить набег',
   siege:'Осадить замок', intercept:'Перехватить караван', stop:'Остановить отряд'};
-const intervals = [[60,'1 минута'],[900,'15 минут'],[3600,'1 час'],[21600,'6 часов'],[86400,'1 сутки']];
+const intervals = [[60,'1 минута','1 мин'],[900,'15 минут','15 мин'],[3600,'1 час','1 ч'],
+  [21600,'6 часов','6 ч'],[86400,'1 сутки','1 сут']];
 const date = value => new Date(value * 1000).toLocaleString('ru-RU', {timeZone:'Europe/Moscow'});
 const message = error => typeof error.response?.data?.detail === 'string'
   ? error.response.data.detail : 'Запрос к полигону не завершился. Проверьте состояние и повторите.';
@@ -76,6 +77,15 @@ export default function FrontierPolygon() {
   const nameOf = owner => map?.guilds.find(guild => guild.id === owner)?.name || 'Нейтралы';
   const submitGuildOrder = ({request_id, ...order}) => apply('order', order, request_id);
   const chooseSector = cell => {setSector(cell);setCaravan('');setNeutralError('');};
+  const commandNeutral = id => {
+    const unit=neutral.find(row=>row.id===id);
+    if(!unit)return;
+    chooseSector(unit.at);
+    setArmy(id);
+    setAction(unit.status==='march'?'stop':'patrol');
+    setChoosingNeutral(true);
+  };
+  const latestBattle=[...(data?.events||[])].reverse().find(event=>event.battle&&event.winner!==undefined);
   const availableCaravans = map?.caravans.filter(c => c.status === 'moving' && c.at === sector) || [];
   const options = selected ? [
     ...(selected.owner === null ? ['patrol'] : ['capture','raid']),
@@ -137,35 +147,50 @@ export default function FrontierPolygon() {
     </form>}
   </FrontierSectorPanel>;
 
-  return <section className="frontier-command fantasy-paper" aria-label="Полигон Диких Земель">
-    <h2>Полигон Диких Земель</h2>
-    <p>Тестовые гильдии и отряды живут в отдельной копии карты. Время идёт по команде. Сеанс хранится до перезапуска API или восьми часов бездействия.</p>
+  return <section className="frontier-command frontier-workspace frontier-admin-workspace" aria-label="Полигон Диких Земель">
+    <div className="frontier-command-heading">
+      <h2>Полигон Диких Земель</h2>
+      <details className="frontier-polygon-instructions">
+        <summary>О полигоне</summary>
+        <p>Время идёт по команде. Сеанс хранится до перезапуска API или восьми часов бездействия.</p>
+      </details>
+    </div>
     {error && <Alert role="alert" variant="danger">{error}</Alert>}
     {notice && <Alert role="status" variant="success">{notice}</Alert>}
     {!data && !error && <p role="status">Загружаем полигон…</p>}
     {data && !data.active && <Button disabled={busy} onClick={() => submit('start')}>Открыть полигон</Button>}
     {data?.active && <>
-      <div className="frontier-command-card">
-        <p><strong>Время полигона</strong> {date(map.clock)} МСК. Следующий рейд нейтралов {date(data.next_neutral)} МСК.</p>
-        <div className="frontier-command-actions" aria-label="Промотать время">
-          {intervals.map(([seconds, label]) => <Button key={seconds} onClick={() => submit('advance', {seconds})}
-            disabled={busy} aria-label={`Промотать ${label}`}>+ {label}</Button>)}
-          <Button variant="outline-secondary" disabled={busy} onClick={() => reload(guildId).catch(e => setError(message(e)))}>Обновить</Button>
-        </div>
-      </div>
-      <div className="frontier-command-fields">
-        <Form.Group controlId="polygon-side">
+      <div className="frontier-polygon-toolbar">
+        <Form.Group controlId="polygon-side" className="frontier-polygon-perspective">
           <Form.Label>Управление</Form.Label>
           <Form.Select value={guildId} disabled={busy} onChange={event => setGuildId(event.target.value)}>
             <option value="">Обзор и нейтралы</option>
             {map.guilds.map(guild => <option key={guild.id} value={guild.id}>{guild.name}</option>)}
           </Form.Select>
         </Form.Group>
+        <div className="frontier-polygon-clock">
+          <p>Время полигона <strong>{date(map.clock)} МСК</strong></p>
+          <div className="frontier-polygon-intervals" aria-label="Промотать время">
+            {intervals.map(([seconds,label,short]) => <button key={seconds} type="button" onClick={() => submit('advance', {seconds})}
+              disabled={busy} aria-label={`Промотать ${label}`}>+{short}</button>)}
+          </div>
+        </div>
+        <details className="frontier-polygon-controls">
+          <summary>Действия полигона</summary>
+          <p>Следующий рейд {date(data.next_neutral)} МСК.</p>
+          <div className="frontier-command-actions">
+            <Button variant="outline-secondary" disabled={busy} onClick={() => reload(guildId).catch(e => setError(message(e)))}>Обновить</Button>
+            {!guildId&&<Button variant="outline-secondary" disabled={busy}
+              onClick={() => submit('neutral', {action:'wave'})}>Запустить рейд по правилам ИИ</Button>}
+          </div>
+        </details>
       </div>
       {guildId ? (data.guild?.guild_id === Number(guildId) && <FrontierCommand key={`${data.id}:${guildId}`}
         polygon={{id:data.id, data:data.guild, submit:submitGuildOrder}}/>)
       : <>
-        <FrontierMap strategy={map} polygon activeSector={sector} onSector={chooseSector} renderSector={renderSector}/>
+        <FrontierMap strategy={map} tactical polygon activeSector={sector} onSector={chooseSector} renderSector={renderSector}
+          activeArmy={army} onArmy={commandNeutral} canOpenArmy={unit=>unit.owner===null}
+          armyAction="Приказать нейтралам" unitNames={data.unit_names} battle={latestBattle} onReport={showReport}/>
         <div className="frontier-command-card">
           <h3>Тестовая гильдия</h3>
           <p>Укажите свободный сектор на карте. Гильдия получит поселение, бойцов ближайшей фракции и запасы.</p>
@@ -182,26 +207,6 @@ export default function FrontierPolygon() {
               onClick={async () => {if (await submit('guild', {name, sector})) setName('');}}>Создать гильдию</Button>
           </div>
           {selected && <p>{selected.id} · {elements[selected.element]?.name || selected.element} · {nameOf(selected.owner)}</p>}
-        </div>
-        <div className="frontier-command-card">
-          <h3>Нейтральные отряды</h3>
-          <Button variant="outline-secondary" disabled={busy}
-            onClick={() => submit('neutral', {action:'wave'})}>Запустить рейд по правилам ИИ</Button>
-          {neutral.map(unit => {
-            const order = map.orders.find(row => row.army === unit.id);
-            return <div key={unit.id} className="frontier-command-card">
-              <strong>{unit.name || unit.id} · {elements[unit.element]?.name || 'Дикие Земли'}</strong>
-              <p>{unit.at} · {travelStatus[unit.status] || unit.status}
-                {order && <> · {order.path.slice(order.step).join(' → ')} · Переход {date(order.next)}</>}</p>
-              <p>{Object.entries(unit.units).map(([id,count]) => `${data.unit_names[id] || id} ×${count}`).join(', ')}</p>
-            </div>;
-          })}
-        </div>
-        <div className="frontier-command-card">
-          <h3>Караваны в пути</h3>
-          {map.caravans.length ? map.caravans.map(c =>
-            <p key={c.id}>{c.id} · {nameOf(c.owner)} · {c.at} → {c.target} · {travelStatus[c.status]}</p>)
-            : <p>Караванов нет.</p>}
         </div>
         <div className="frontier-command-card">
           <h3>Донесения полигона</h3>
