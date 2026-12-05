@@ -39,6 +39,33 @@ test('leaving a fight discards stale combat stats',async()=>{
     expect(vitals).toContain('9000/9000');expect(vitals).not.toContain('ОД');expect(vitals).not.toContain('ОЗ');
 });
 
+test('a late command acknowledgement cannot replace another account history', async () => {
+    const snapshot = (text, pending = null) => ({data: {
+        messages: [{id:'1', role:'bot', text, time:Date.now()}],
+        player: {name:text, current_health:100, max_health:100},
+        pending_command: pending,
+    }});
+    let acknowledge;
+    api.get.mockResolvedValue(snapshot('Первый персонаж', {request_id:'first', status:'unknown'}));
+    api.post.mockImplementation(path => path === '/game/commands/first/acknowledge'
+        ? new Promise(resolve => {acknowledge = resolve;})
+        : Promise.resolve({}));
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+        await act(async () => root.render(<GameLive/>));
+        await act(async () => container.querySelector('.game-live-error button').click());
+
+        localStorage.setItem('access_token', 'second-account');
+        api.get.mockResolvedValue(snapshot('Второй персонаж'));
+        await act(async () => root.render(<GameLive/>));
+        await act(async () => acknowledge(snapshot('Ответ первого персонажа')));
+
+        expect(container.querySelector('.game-current-text').textContent).toBe('Второй персонаж');
+    } finally {
+        confirm.mockRestore();
+    }
+});
+
 test('dish names are bold and author names are italic in the current reply and history',async()=>{
     const title = 'Ромашковый морс';
     const author = 'Лис_Ян';

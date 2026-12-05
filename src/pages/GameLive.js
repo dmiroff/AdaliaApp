@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import api from '../http/apiClient';
 import GameDraftKeyboard from '../components/GameDraftKeyboard';
 import {normalizeKeyboard} from '../utils/gameDraftProtocol';
-import {normalizeGameHistory} from '../utils/gameLiveHistory';
+import {mergeGameSnapshot,normalizeGameHistory} from '../utils/gameLiveHistory';
 import './GameDraft.css';
 import { dict_translator } from '../utils/Helpers';
 
@@ -66,38 +66,70 @@ export default function GameLive(){
   const [pending,setPending]=useState(null),[retry,setRetry]=useState(null),[loading,setLoading]=useState(true);
   const [showHistory,setShowHistory]=useState(false),[clock,setClock]=useState(Date.now());
   useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
-  const log=useRef(null),sending=useRef(false),mounted=useRef(true),keepBottom=useRef(true);
+  const log=useRef(null),sending=useRef(false),session=useRef(null),keepBottom=useRef(true);
   const production = ['adaliagame.ru', 'www.adaliagame.ru'].includes(window.location.hostname);
-  const authenticated=Boolean(localStorage.getItem('access_token'));
-  const refresh=async(signal)=>{
-    const response=await api.get('/game/messages',{signal});
-    if(mounted.current){setData(normalizeGameHistory(response.data));setPending(response.data.pending_command);setError('');setLoading(false);}
-    return response.data;
+  const accessToken=localStorage.getItem('access_token');
+  const authenticated=Boolean(accessToken);
+  const snapshot = useRef(null), requestNumber = useRef(0), lastApplied = useRef(0);
+  const applySnapshot = (response, number) => {
+    if (number < lastApplied.current) return;
+    lastApplied.current = number;
+    const merged = mergeGameSnapshot(snapshot.current, response);
+    snapshot.current = merged;
+    setData(normalizeGameHistory(merged));
+    setPending(merged.pending_command);
+    setError('');
+    setLoading(false);
+  };
+  const refresh = async signal => {
+    const number = ++requestNumber.current;
+    const cursor = snapshot.current?.cursor;
+    const response = await api.get('/game/messages', {signal, ...(cursor && {params: {cursor}})});
+    if (!signal.aborted) applySnapshot(response.data, number);
   };
   useEffect(()=>{
-    mounted.current=true;
-    if(!authenticated){setLoading(false);return()=>{mounted.current=false;};}
+    snapshot.current=null;
+    lastApplied.current=++requestNumber.current;
+    sending.current=false;
+    setData(null);
+    setPending(null);
+    setRetry(null);
+    setText('');
+    setError('');
+    setCommandError('');
+    setLoading(authenticated);
+    if(!authenticated){session.current=null;return;}
     const controller=new AbortController();let timer;
+    session.current=controller;
+    let nextRegistration = 0;
     const poll=async()=>{
-      try{await refresh(controller.signal);}catch(e){if(mounted.current&&e.code!=='ERR_CANCELED'){
+      if (Date.now() >= nextRegistration) {
+        nextRegistration = Date.now() + 5 * 60 * 1000;
+        Promise.resolve(api.post('/game/session', null, {signal: controller.signal}))
+          .then(() => { nextRegistration = Date.now() + 6 * 60 * 60 * 1000; })
+          .catch(() => {}); // History remains readable while enrollment is retried.
+      }
+      try{await refresh(controller.signal);}catch(e){if(!controller.signal.aborted&&e.code!=='ERR_CANCELED'){
         setLoading(false);
         setError(e.response?.status===404?'Игровой чат ещё не включён на сервере.':e.response?.status===401?'Войдите в приложение заново по ссылке из бота.':'Не удалось получить сообщения. Повторим подключение автоматически.');
       }}
-      if(mounted.current)timer=setTimeout(poll,2500);
+      if(!controller.signal.aborted)timer=setTimeout(poll,2500);
     };
-    poll();return()=>{mounted.current=false;controller.abort();clearTimeout(timer);};
-  },[authenticated]); // One polling loop per authenticated session.
+    poll();return()=>{controller.abort();clearTimeout(timer);};
+  },[accessToken,authenticated]); // One polling loop per authenticated session.
   const scrollBottom=()=>{if(log.current&&keepBottom.current)log.current.scrollTop=log.current.scrollHeight;};
   useEffect(scrollBottom,[data]);
   const deliver=async(body)=>{
-    if(sending.current)return;
+    const signal=session.current?.signal;
+    if(!signal||signal.aborted||sending.current)return;
     sending.current=true;setCommandError('');setPending({request_id:body.request_id,status:'running'});keepBottom.current=true;
     try{
-      const result=await api.post('/game/commands',body,{timeout:20000});
+      await api.post('/game/commands',body,{timeout:20000,signal});
+      if(signal.aborted)return;
       setRetry(null);setText('');
-      const next=await refresh();
-      if(result.data.status==='running'&&!next.pending_command)setPending({request_id:body.request_id,status:'running'});
+      await refresh(signal);
     }catch(e){
+      if(signal.aborted)return;
       if(e.response&&[400,401,403,409,422].includes(e.response.status)){
         setCommandError(typeof e.response.data?.detail==='string'?e.response.data.detail:'Команда не принята. Обновите сообщения.');
         setPending(null);setRetry(null);
@@ -105,7 +137,7 @@ export default function GameLive(){
         setRetry(body);setPending({request_id:body.request_id,status:'unknown'});
         setCommandError('Ответ не получен. Проверка отправит тот же идентификатор запроса и не выполнит команду второй раз.');
       }
-    }finally{sending.current=false;}
+    }finally{if(!signal.aborted)sending.current=false;}
   };
   const send=(command,revision,label,payload,sourceId)=>{
     if(!command?.trim()||pending||retry||sending.current)return;
@@ -119,9 +151,17 @@ export default function GameLive(){
     deliver({request_id:freshId(),text:command.trim(),revision:data?.revision||'0',source_message_id:legacyText?null:sourceId||null});
   };
   const acknowledge=async()=>{
+    const signal=session.current?.signal;
+    if(!signal||signal.aborted)return;
     if(!window.confirm('Вы проверили сообщения и состояние персонажа? Это разрешит новые команды, прежняя команда повторяться не будет.'))return;
-    try{setData(normalizeGameHistory((await api.post(`/game/commands/${pending.request_id}/acknowledge`,{checked:true})).data));setRetry(null);setPending(null);setCommandError('');}
-    catch(e){setCommandError('Не удалось подтвердить проверку результата.');}
+    try {
+      const response = await api.post(`/game/commands/${pending.request_id}/acknowledge`, {checked:true}, {signal});
+      if(signal.aborted)return;
+      applySnapshot(response.data, ++requestNumber.current);
+      setRetry(null);
+      setCommandError('');
+    }
+    catch(e){if(!signal.aborted)setCommandError('Не удалось подтвердить проверку результата.');}
   };
   const player=data?.player;
   const messages=data?.messages || [];
