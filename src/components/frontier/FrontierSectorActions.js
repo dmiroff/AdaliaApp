@@ -48,7 +48,7 @@ export function FrontierSectorPanel({sector, brief, onClose, children}){
   </aside>;
 }
 
-export default function FrontierSectorActions({data, sectorId, sector, guildName, armies, armyId, onArmy,
+export default function FrontierSectorActions({data, sectorId, sector, guildName, armies, armyId, onArmy, onInspectArmy,
   order, onFormArmy, onClose, disabled, formatArmy, formatTime, children}){
   const [choosing,setChoosing]=useState(false);
   const [draftAction,setDraftAction]=useState('');
@@ -58,7 +58,7 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
   const canCommand=data.can_manage&&hasBase;
   const scouts=data.orders.filter(o=>o.kind==='scout');
   const scoutOnWay=scouts.some(o=>o.target===sectorId);
-  const route=data.orders.find(o=>o.kind!=='scout'&&o.target===sectorId)||scouts.find(o=>o.target===sectorId);
+  const routes=data.orders.filter(o=>o.target===sectorId);
   const {moves,reason}=marchOptions(data,sector);
   const currentArmy=armies.find(a=>a.id===armyId)||(armies.length===1?armies[0]:null);
   const action=moves.includes(draftAction)?draftAction:moves[0];
@@ -69,7 +69,7 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
     if(!currentArmy||!action)return;
     order('move',{army:currentArmy.id,sector:sectorId,action},
       `${marchActions[action]} ${sectorId}`,
-      `Отряд ${currentArmy.name||currentArmy.id} идёт из ${formatArmy(currentArmy.at)} в ${sectorId}.`);
+      `Отряд ${currentArmy.name||currentArmy.id} · ${formatArmy(currentArmy.at)} → ${sectorId}.`);
   };
 
   return <FrontierSectorPanel sector={sectorId}
@@ -107,10 +107,14 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
       </form>}
     </>}
     {!hasBase&&data.can_manage&&<p className="frontier-sector-hint">Для приказов нужно место поселения.</p>}
-    {route&&<p className="frontier-sector-route">
-      <strong>{route.kind==='scout'?'Разведка':'Поход'} → {route.target}</strong>
-      {route.next&&<span>Следующий переход {formatTime(route.next)}</span>}
-    </p>}
+    {routes.map(route=>{
+      const marchingArmy=data.armies.find(a=>a.id===route.army);
+      return <div key={route.id} className="frontier-sector-route">
+        <strong>{marchingArmy?.name||marchingArmy?.id||(route.kind==='scout'?'Разведка':'Поход')} → {route.target}</strong>
+        {route.next&&<span>Следующий переход {formatTime(route.next)}</span>}
+        {marchingArmy&&<Button variant="outline-secondary" onClick={()=>onInspectArmy(marchingArmy.id)}>Открыть отряд</Button>}
+      </div>;
+    })}
     {children}
   </FrontierSectorPanel>;
 }

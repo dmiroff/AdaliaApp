@@ -14,7 +14,7 @@ const mapStatus = {idle:'На стоянке', march:'В походе', garrison
   moving:'В пути', held:'Остановлен', isolated:'Отрезан', convoy:'Сопровождает караван'};
 export const ownerColour=(owner,strategy)=>owner===null||owner===undefined?NEUTRAL:strategy?.guild_colours?.[owner]||strategy?.guilds?.find(g=>g.id===owner)?.colour||(owner===strategy?.guild_id?strategy.guild_colour:null)||`hsl(${(Number(owner)*137.508+20)%360} 65% 48%)`;
 export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onStrategyChange=null,
-  activeSector='',polygon=false,onPolygonColour=null,renderSector=null}) {
+  activeSector='',polygon=false,onPolygonColour=null,renderSector=null,onArmy=null,activeArmy=''}) {
   const sectorPickerId=useId();
   const [loadedStrategy,setLoadedStrategy]=useState(null);
   const strategy=suppliedStrategy===undefined?loadedStrategy:suppliedStrategy;
@@ -77,6 +77,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const values=[...pointers.current.values()];
     gesture.current={view:{...viewRef.current},start:{x:e.clientX,y:e.clientY},moved:values.length>1,
+      army:e.target.closest('[data-frontier-army]')?.getAttribute('data-frontier-army'),
       span:values.length===2 ? Math.hypot(values[0].x-values[1].x,values[0].y-values[1].y):null,
       center:values.length===2 ? point((values[0].x+values[1].x)/2,(values[0].y+values[1].y)/2):null};
   };
@@ -100,7 +101,9 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     if(!pointers.current.has(e.pointerId))return;
     const g=gesture.current;pointers.current.delete(e.pointerId);
     const tapped=g&&!g.moved&&Math.hypot(e.clientX-g.start.x,e.clientY-g.start.y)<6;
-    if(tapped&&onSector&&grid&&!state?.can_place){
+    if(tapped&&g.army&&onArmy&&!state?.can_place){
+      onArmy(g.army);
+    }else if(tapped&&onSector&&grid&&!state?.can_place){
       const hit=sectorAt(grid.sectors,point(e.clientX,e.clientY));
       if(hit)onSector(hit.id);
     }
@@ -136,7 +139,8 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     ...(strategy?.caravans||[]).filter(caravan=>caravan.status==='moving'&&caravan.path?.length>1)
   ];
   const markers=[
-    ...(strategy?.armies||[]), ...(strategy?.enemy_armies||[]),
+    ...(strategy?.armies||[]).map(army=>({...army,selectable:Boolean(onArmy&&!state?.can_place)})),
+    ...(strategy?.enemy_armies||[]),
     ...(strategy?.caravans||[]).map(caravan=>({...caravan,caravan:true}))
   ];
   const stacked=new Map();
@@ -149,7 +153,8 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     if(coords)updateView({x:coords[0]-200,y:coords[1]-180,w:400,h:360});
   };
   const focusRoute=()=>{
-    const route=routes.find(order=>order.target===activeSector)||routes[0];
+    const route=routes.find(order=>order.army===activeArmy||order.escort===activeArmy)
+      ||routes.find(order=>order.target===activeSector)||routes[0];
     const path=route.path.slice(route.step).map(id=>positions.get(id)).filter(Boolean);
     if(!path.length)return;
     const xs=path.map(([x])=>x),ys=path.map(([,y])=>y);
@@ -182,7 +187,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
       </select>
     </details>}
     <div className={sectorPanel?'frontier-map-layout frontier-map-layout--actions':'frontier-map-layout'}>
-    <svg ref={svg} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} className="frontier-map-canvas" role="img" aria-label="Секторы Диких Земель"
+    <svg ref={svg} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} className="frontier-map-canvas" role={onArmy?'group':'img'} aria-label="Секторы Диких Земель"
       data-frontier-selectable={canSelect?'true':undefined}
       onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}>
       <image href={`${process.env.PUBLIC_URL || ''}/maps/westlands-base.jpg`} width={grid.width} height={grid.height}/>
@@ -196,12 +201,13 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
         fill="none" stroke="#fff4c7" strokeWidth="3" pointerEvents="none" vectorEffect="non-scaling-stroke"/>}
       {routes.map(order=>{
         const points=order.path.slice(order.step).map(id=>positions.get(id)).filter(Boolean);
+        const chosen=order.army===activeArmy||order.escort===activeArmy;
         return points.length>1&&<g key={order.id} data-frontier-route={order.id} fill="none" pointerEvents="none">
           <title>{order.path.slice(order.step).join(' → ')}</title>
-          <polyline points={points.map(p=>p.join(',')).join(' ')} stroke="#271e18" strokeWidth="4"
+          <polyline points={points.map(p=>p.join(',')).join(' ')} stroke="#271e18" strokeWidth={chosen?6:4}
             strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
           <polyline points={points.map(p=>p.join(',')).join(' ')} stroke={order.owner===null?'#f4e3bf':ownerColour(order.owner,strategy)}
-            strokeWidth="2" strokeDasharray={order.kind==='scout'?'2 4':'7 4'} vectorEffect="non-scaling-stroke"/>
+            strokeWidth={chosen?3:2} strokeDasharray={order.kind==='scout'?'2 4':'7 4'} vectorEffect="non-scaling-stroke"/>
         </g>;
       })}
       {(strategy?.sectors||[]).flatMap(s=>{const cell=grid.sectors.find(c=>c.id===s.id);return cell?(s.features||[]).map((f,i)=><text key={s.id+':'+i} x={cell.label[0]+i*13} y={cell.label[1]} fontSize="16" pointerEvents="none"><title>{f.name}{f.sealed?' · запечатано':''}</title>{f.kind==='castle'?'🏰':f.kind==='abode'?'✦':'⛏'}</text>):[];})}
@@ -211,9 +217,17 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
         const stack=stacked.get(marker.at)||0;stacked.set(marker.at,stack+1);
         const [x,y]=[at[0]+12+(stack%3)*11,at[1]-14-Math.floor(stack/3)*12];
         const fill=ownerColour(marker.owner,strategy);
+        const chosen=marker.id===activeArmy;
+        const label=`${marker.caravan?'Караван ':''}${marker.name||marker.id} · ${marker.at} · ${mapStatus[marker.status]||marker.status}`;
         return <g key={marker.id} data-frontier-marker={marker.id} data-sector={marker.at}
-          fill={fill} stroke="#fff3cf" strokeWidth="1.5">
-          <title>{marker.caravan?'Караван ':''}{marker.name||marker.id} · {marker.at} · {mapStatus[marker.status]||marker.status}</title>
+          data-frontier-army={marker.selectable?marker.id:undefined}
+          role={marker.selectable?'button':undefined} tabIndex={marker.selectable?0:undefined}
+          aria-label={marker.selectable?label:undefined}
+          onKeyDown={marker.selectable?event=>{
+            if(event.key==='Enter'||event.key===' '){event.preventDefault();onArmy(marker.id);}
+          }:undefined}
+          fill={fill} stroke={chosen?'#fff':'#fff3cf'} strokeWidth={chosen?3:1.5}>
+          <title>{label}</title>
           {marker.caravan?<path d={`M${x},${y-7} L${x+7},${y} L${x},${y+7} L${x-7},${y} Z`}/>:<circle cx={x} cy={y} r="7"/>}
         </g>;
       })}

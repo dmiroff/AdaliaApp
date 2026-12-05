@@ -80,6 +80,10 @@
   background: #e8dfbc;
   font-size: .9rem;
 }
+.frontier-sector-route button { margin-top: .3rem; }
+.frontier-map-canvas [data-frontier-army] { cursor: pointer; }
+.frontier-map-canvas [data-frontier-army]:hover circle,
+.frontier-map-canvas [data-frontier-army]:focus-visible circle { stroke: #fff; stroke-width: 3; }
 .frontier-sector-details { margin-top: .75rem; }
 .frontier-sector-details .frontier-command-fields label { min-width: min(10rem, 100%); }
 
