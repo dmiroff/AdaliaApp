@@ -4,7 +4,14 @@ import {act,Simulate} from 'react-dom/test-utils';
 import FrontierCommand from './FrontierCommand';
 import api from '../../http/apiClient';
 jest.mock('../../http/apiClient',()=>({__esModule:true,default:{get:jest.fn(),post:jest.fn()}}));
-jest.mock('./FrontierMap',()=>()=> <div>Публичная сетка</div>);
+jest.mock('./FrontierMap',()=>({onSector,renderSector})=> <div>
+  Публичная сетка
+  {onSector&&<>
+    <button onClick={()=>onSector('Л050')}>Выбрать Л050</button>
+    <button onClick={()=>onSector('Л051')}>Выбрать Л051</button>
+    {renderSector(['Л050','Л051'])}
+  </>}
+</div>);
 jest.mock('./FrontierEconomy',()=>()=> <div>Казна</div>);
 const fixture={available:true,guild_id:0,guild_name:'Тестовая гильдия',can_manage:true,leader:true,clock:1794000000,syncing:false,sectors:[],armies:[],caravans:[],trades:[],orders:[],wounded:[],treaties:[],wars:[],peace_offers:[],events:[],guilds:[{id:1,name:'Соседи'}],players:[{id:7,name:'Командир'}],home_units:{39:20},unit_names:{39:'Боец'},commanders:[{id:'player',name:'Командир',capacity:94}],prices:{food:100,essence:300}};
 let root,container;
@@ -17,7 +24,65 @@ afterEach(async()=>{await act(async()=>root.unmount());container.remove();});
 const render=async()=>act(async()=>root.render(<FrontierCommand/>));
 test('viewing the map sends no orders and does not invent hidden sites',async()=>{await render();expect(container.textContent).toContain('Публичная сетка');expect(container.textContent).not.toContain('Тайный вход');expect(api.post).not.toHaveBeenCalled();});
 test('army formation requires confirmation and submits actual chosen troop counts',async()=>{await render();await click('Армии');await act(async()=>Simulate.change(field('Боец · доступно 20'),{target:{value:'10'}}));await click('Выделить бойцов и припасы');expect(api.post).not.toHaveBeenCalled();await click('Подтвердить приказ');expect(api.post).toHaveBeenCalledWith('/frontier-strategy/order',expect.objectContaining({guild_id:0,kind:'form_army',args:expect.objectContaining({units:{39:10},days:2,commander:'player'})}));});
-test('uncertain reply persists the request and reuses its UUID after reload',async()=>{api.post.mockRejectedValueOnce(new Error('connection lost'));await render();await act(async()=>Simulate.change(field('Сектор'),{target:{value:'Л050'}}));await click('Отправить разведчика');await click('Подтвердить приказ');const first=api.post.mock.calls[0][1];expect(button('Отмена').disabled).toBe(true);await act(async()=>root.unmount());root=createRoot(container);await render();expect(button('Отмена').disabled).toBe(true);await click('Подтвердить приказ');expect(api.post.mock.calls[1][1]).toEqual(first);});
+test('uncertain reply persists the request and reuses its UUID after reload',async()=>{api.post.mockRejectedValueOnce(new Error('connection lost'));await render();await click('Выбрать Л050');await click('Разведать');await click('Подтвердить приказ');const first=api.post.mock.calls[0][1];expect(button('Отмена').disabled).toBe(true);await act(async()=>root.unmount());root=createRoot(container);await render();expect(button('Отмена').disabled).toBe(true);await click('Подтвердить приказ');expect(api.post.mock.calls[1][1]).toEqual(first);});
+
+test('selecting a sector offers scouting and retains the tile when the route appears',async()=>{
+ await render();
+ await click('Выбрать Л050');
+ expect(button('Отправить отряд').disabled).toBe(true);
+ expect(container.textContent).toContain('Сначала разведайте сектор.');
+ await click('Разведать');
+ expect(api.post).not.toHaveBeenCalled();
+ expect(document.querySelector('[role="dialog"]').textContent).toContain('Разведать Л050');
+ api.get.mockResolvedValue({data:{...fixture,orders:[{id:'o1',kind:'scout',target:'Л050',next:fixture.clock+60}]}});
+ await click('Подтвердить приказ');
+ expect(api.post).toHaveBeenCalledWith('/frontier-strategy/order',expect.objectContaining({kind:'scout',args:{sector:'Л050'}}));
+ const panel=container.querySelector('[aria-label="Действия с сектором"]');
+ expect(panel.querySelector('h3').textContent).toBe('Л050');
+ expect(panel.textContent).toContain('Разведка → Л050');
+});
+
+test('sector card preselects the only available army and sends reinforcement to the selected tile',async()=>{
+ api.get.mockResolvedValue({data:{...fixture,sectors:[{id:'Л051',owner:0,outpost:0,daily:{},stock:{}}],
+  armies:[
+   {id:'a1',name:'Дозор',at:'Л049',status:'idle',units:{39:10}},
+   {id:'a2',name:'Резерв',at:'Л047',status:'march',units:{39:10}}
+  ]
+ }});
+ await render();
+ await click('Выбрать Л051');
+ await click('Отправить отряд');
+ const panel=container.querySelector('[aria-label="Действия с сектором"]');
+ const [army,action]=panel.querySelectorAll('select');
+ expect(army.value).toBe('a1');
+ expect(army.textContent).toContain('Дозор · Л049');
+ expect(army.textContent).not.toContain('Резерв · Л047');
+ expect(action.value).toBe('reinforce');
+ expect([...action.options].map(option=>option.value)).toEqual(['reinforce']);
+ await click('Подготовить приказ');
+ const dialog=document.querySelector('[role="dialog"]');
+ expect(dialog.textContent).toContain('Усилить гарнизон Л051');
+ expect(dialog.textContent).toContain('Дозор');
+ expect(api.post).not.toHaveBeenCalled();
+ await click('Подтвердить приказ');
+ expect(api.post).toHaveBeenCalledWith('/frontier-strategy/order',expect.objectContaining({
+  kind:'move',args:{army:'a1',sector:'Л051',action:'reinforce'}
+ }));
+ expect(container.querySelector('[aria-label="Действия с сектором"] h3').textContent).toBe('Л051');
+});
+
+test('a rejected march explains the closed route inside the confirmation and preserves the selected sector',async()=>{
+ api.get.mockResolvedValue({data:{...fixture,sectors:[{id:'Л051',owner:null,daily:{},stock:{}}],
+  armies:[{id:'a1',name:'Дозор',at:'Л049',status:'idle',units:{39:10}}]}});
+ api.post.mockRejectedValueOnce({response:{status:400,data:{detail:'Нет разрешённого пути.'}}});
+ await render();await click('Выбрать Л051');
+ await click('Отправить отряд');
+ await click('Подготовить приказ');await click('Подтвердить приказ');
+ const dialog=document.querySelector('[role="dialog"]');
+ expect(dialog.querySelector('[role="alert"]').textContent).toContain('Нет разрешённого пути.');
+ await click('Отмена');await waitForDialogExit();
+ expect(container.querySelector('[aria-label="Действия с сектором"] h3').textContent).toBe('Л051');
+});
 test('ordinary member cannot form troops, spend treasury or offer wars',async()=>{api.get.mockResolvedValue({data:{...fixture,can_manage:false,leader:false}});await render();await click('Армии');expect(button('Выделить бойцов и припасы')).toBeUndefined();await click('Войны и договоры');expect(button('Объявить войну')).toBeUndefined();expect(button('Предложить договор')).toBeUndefined();});
 test('negotiated peace displays every concession and requires an explicit acceptance',async()=>{api.get.mockResolvedValue({data:{...fixture,peace_offers:[{id:'p1',status:'proposed',terms:[{name:'Л050',mandatory:true,owner:0},{name:'П020',owner:1}],accepted:[1],required:[0,1],expires:1794100000,participants:[0,1]}]}});await render();await click('Войны и договоры');expect(container.textContent).toContain('Цель войны: Л050');expect(container.textContent).toContain('П020');await click('Принять условия');expect(api.post).not.toHaveBeenCalled();await click('Подтвердить приказ');expect(api.post).toHaveBeenCalledWith('/frontier-strategy/order',expect.objectContaining({kind:'accept_peace',args:{offer:'p1'}}));});
 

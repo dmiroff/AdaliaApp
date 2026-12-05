@@ -1,7 +1,7 @@
-import React, {useCallback,useEffect,useRef,useState} from 'react';
+import React, {useCallback,useEffect,useId,useRef,useState} from 'react';
 import {Alert,Button,Modal,Spinner} from 'react-bootstrap';
 import api from '../../http/apiClient';
-import {nearestBoundary} from './geometry';
+import {nearestBoundary,sectorAt} from './geometry';
 import {WESTERN_ROAD_PATH} from './westernRoad';
 import ELEMENTS from './elements.json';
 import GuildColourPicker from './GuildColourPicker';
@@ -13,20 +13,30 @@ const NEUTRAL='#808080';
 const mapStatus = {idle:'На стоянке', march:'В походе', garrison:'Гарнизон', battle:'В бою',
   moving:'В пути', held:'Остановлен', isolated:'Отрезан', convoy:'Сопровождает караван'};
 export const ownerColour=(owner,strategy)=>owner===null||owner===undefined?NEUTRAL:strategy?.guild_colours?.[owner]||strategy?.guilds?.find(g=>g.id===owner)?.colour||(owner===strategy?.guild_id?strategy.guild_colour:null)||`hsl(${(Number(owner)*137.508+20)%360} 65% 48%)`;
-export default function FrontierMap({strategy:suppliedStrategy=null,onSector=null,onStrategyChange=null,
-  activeSector='',polygon=false,onPolygonColour=null}) {
+export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onStrategyChange=null,
+  activeSector='',polygon=false,onPolygonColour=null,renderSector=null}) {
+  const sectorPickerId=useId();
   const [loadedStrategy,setLoadedStrategy]=useState(null);
-  const strategy=suppliedStrategy||loadedStrategy;
+  const strategy=suppliedStrategy===undefined?loadedStrategy:suppliedStrategy;
   const refreshStrategy=useCallback(async()=>{
     const {data}=await api.get('/frontier-strategy/state');
     if(data.available){setLoadedStrategy(data);onStrategyChange?.(data);}
   },[onStrategyChange]);
-  useEffect(()=>{if(!polygon&&!suppliedStrategy&&isFrontierObservationHost())refreshStrategy().catch(()=>{});},[polygon,suppliedStrategy,refreshStrategy]);
+  useEffect(()=>{if(!polygon&&suppliedStrategy===undefined&&isFrontierObservationHost())refreshStrategy().catch(()=>{});},[polygon,suppliedStrategy,refreshStrategy]);
   const [grid,setGrid]=useState(null),[state,setState]=useState(null),[error,setError]=useState('');
   const [selected,setSelected]=useState(null),[confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
   const [view,setView]=useState(HOME),[labels,setLabels]=useState(false);
   const svg=useRef(null),pointers=useRef(new Map()),gesture=useRef(null),viewRef=useRef(HOME);
+  const canSelect=!!onSector&&!state?.can_place;
+  const panelOpen=Boolean(canSelect&&activeSector&&renderSector);
   const updateView=useCallback(v=>{viewRef.current=v;setView(v);},[]);
+  useEffect(()=>{
+    const canvas=svg.current;
+    if(panelOpen&&window.matchMedia?.('(max-width: 767.98px)').matches
+      &&canvas?.getBoundingClientRect().top>window.innerHeight/4){
+      canvas.scrollIntoView({block:'start'});
+    }
+  },[panelOpen]);
   useEffect(()=>{
     let live=true;
     fetch(`${process.env.PUBLIC_URL || ''}/maps/westlands-grid.json`).then(r=>{if(!r.ok)throw new Error('Не удалось загрузить сетку карты.');return r.json();})
@@ -53,13 +63,17 @@ export default function FrontierMap({strategy:suppliedStrategy=null,onSector=nul
   },[updateView]);
   useEffect(()=>{
     const el=svg.current;if(!el)return;
-    const wheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.15:.87,point(e.clientX,e.clientY));};
+    const wheel=e=>{
+      e.preventDefault();
+      if(gesture.current)gesture.current.moved=true;
+      zoom(e.deltaY>0?1.15:.87,point(e.clientX,e.clientY));
+    };
     el.addEventListener('wheel',wheel,{passive:false});
     return ()=>el.removeEventListener('wheel',wheel);
   },[grid,point,zoom]);
   const start=e=>{
     if(e.button && e.button!==0)return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const values=[...pointers.current.values()];
     gesture.current={view:{...viewRef.current},start:{x:e.clientX,y:e.clientY},moved:values.length>1,
@@ -83,14 +97,24 @@ export default function FrontierMap({strategy:suppliedStrategy=null,onSector=nul
     }
   };
   const end=e=>{
+    if(!pointers.current.has(e.pointerId))return;
     const g=gesture.current;pointers.current.delete(e.pointerId);
-    if(g&&!g.moved&&onSector&&grid&&!state?.can_place){const q=point(e.clientX,e.clientY);const hit=grid.sectors.find(s=>{let inside=false;for(let i=0,j=s.polygon.length-1;i<s.polygon.length;j=i++){const a=s.polygon[i],b=s.polygon[j];if((a[1]>q.y)!==(b[1]>q.y)&&q.x<(b[0]-a[0])*(q.y-a[1])/(b[1]-a[1])+a[0])inside=!inside;}return inside;});if(hit)onSector(hit.id);}
-    if(g && !g.moved && state?.can_place && !busy && grid){
+    const tapped=g&&!g.moved&&Math.hypot(e.clientX-g.start.x,e.clientY-g.start.y)<6;
+    if(tapped&&onSector&&grid&&!state?.can_place){
+      const hit=sectorAt(grid.sectors,point(e.clientX,e.clientY));
+      if(hit)onSector(hit.id);
+    }
+    if(tapped && state?.can_place && !busy && grid){
       const found=nearestBoundary(grid,state.biome,point(e.clientX,e.clientY));
       if(found && found.distance<30){setSelected(found);setNotice('');setError('');}
       else setError('Выберите границу секторов своего биома.');
     }
     if(!pointers.current.size)gesture.current=null;
+  };
+  const cancelGesture=e=>{
+    if(!pointers.current.delete(e.pointerId))return;
+    if(!pointers.current.size)gesture.current=null;
+    else if(gesture.current)gesture.current.moved=true;
   };
   const save=async()=>{
     if(busy||!selected)return;
@@ -99,6 +123,7 @@ export default function FrontierMap({strategy:suppliedStrategy=null,onSector=nul
       const {data}=await api.post('/frontier-map/settlement',{boundary_id:selected.boundary_id,x:selected.x,y:selected.y,version:grid.version,intent:state.intent});
       setState({...state,can_place:false,position:data.position,reason:'Место поселения уже выбрано.'});
       setSelected(null);setNotice(data.message);setConfirm(false);
+      if(onStrategyChange)refreshStrategy().catch(()=>{});
     }catch(e){setError(e.response?.data?.detail || 'Не удалось сохранить место. Повторите запрос.');setConfirm(false);}
     finally{setBusy(false);}
   };
@@ -117,6 +142,12 @@ export default function FrontierMap({strategy:suppliedStrategy=null,onSector=nul
   const stacked=new Map();
   const biome=grid.biomes.find(b=>b.id===state?.biome),placed=state?.position;
   const personalBase=placed||(strategy?.bases||[]).find(base=>base.guild_id===strategy?.guild_id);
+  const sectorPanel=canSelect&&renderSector?.(grid.adjacency?.[activeSector]||[]);
+  const chooseSector=id=>{
+    onSector(id);
+    const coords=positions.get(id);
+    if(coords)updateView({x:coords[0]-200,y:coords[1]-180,w:400,h:360});
+  };
   const focusRoute=()=>{
     const route=routes.find(order=>order.target===activeSector)||routes[0];
     const path=route.path.slice(route.step).map(id=>positions.get(id)).filter(Boolean);
@@ -127,7 +158,7 @@ export default function FrontierMap({strategy:suppliedStrategy=null,onSector=nul
   };
   return <section className="frontier-map-panel fantasy-paper" aria-label="Карта Западных Диких Земель">
     <h2>Западные Дикие Земли</h2>
-    <p>512 секторов · по 128 в каждом биоме. Перетаскивайте карту и меняйте масштаб, чтобы рассмотреть границы.</p>
+    <p>{canSelect?'Нажмите на клетку, чтобы открыть её действия.':'Перетаскивайте карту и меняйте масштаб, чтобы рассмотреть границы.'}</p>
     <div className="frontier-tools">
       <Button onClick={()=>zoom(.7)} aria-label="Приблизить карту">＋</Button><Button onClick={()=>zoom(1.4)} aria-label="Отдалить карту">−</Button>
       <Button onClick={()=>updateView(HOME)}>Вся область</Button>
@@ -140,8 +171,20 @@ export default function FrontierMap({strategy:suppliedStrategy=null,onSector=nul
     {strategy&&<><p>{polygon&&!strategy.guild_colour?'На полигоне видны все секторы и маршруты.':'Владельцы секторов видны по данным разведки.'} Круги показывают отряды, ромбы — караваны. Пунктир отмечает оставшийся путь.</p><div className="frontier-legend" aria-label="Владельцы секторов"><span><i style={{background:NEUTRAL}}/>Защитники Обителей и Диких Земель</span>{[...(strategy.guild_id==null?[]:[{id:strategy.guild_id,name:strategy.guild_name}]),...(strategy.guilds||[])].filter(g=>g.id===strategy.guild_id||(strategy.sectors||[]).some(s=>s.owner===g.id)).map(g=><span key={g.id}><i style={{background:ownerColour(g.id,strategy)}}/>{g.name}</span>)}</div>{strategy.guild_colour&&isFrontierObservationHost()&&(!polygon||onPolygonColour)&&<GuildColourPicker data={strategy} onSaved={refreshStrategy} submit={onPolygonColour}/>}</>}
     {error && <Alert variant="danger" role="alert">{error}</Alert>}{notice && <Alert variant="success" role="status">{notice}</Alert>}
     {state?.can_place ? <p><strong>{state.intent==='found'?'Основание поселения':'Выбор места поселения'}: {biome?.name}.</strong> Нажмите рядом с границей соседних секторов этого биома. Место выбирается один раз.</p> : state && <p>{state.reason}</p>}
+    {canSelect&&<details className="frontier-sector-picker">
+      <summary>Выбрать сектор из списка</summary>
+      <label className="visually-hidden" htmlFor={sectorPickerId}>Сектор на карте</label>
+      <select className="form-select" id={sectorPickerId} value={activeSector} onChange={event=>chooseSector(event.target.value)}>
+        <option value="">Выберите сектор</option>
+        {grid.biomes.map(region=><optgroup key={region.id} label={region.name}>
+          {grid.sectors.filter(s=>s.biome===region.id).map(s=><option key={s.id} value={s.id}>{s.id}</option>)}
+        </optgroup>)}
+      </select>
+    </details>}
+    <div className={sectorPanel?'frontier-map-layout frontier-map-layout--actions':'frontier-map-layout'}>
     <svg ref={svg} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} className="frontier-map-canvas" role="img" aria-label="Секторы Диких Земель"
-      onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={e=>{pointers.current.delete(e.pointerId);gesture.current=null;}}>
+      data-frontier-selectable={canSelect?'true':undefined}
+      onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}>
       <image href={`${process.env.PUBLIC_URL || ''}/maps/westlands-base.jpg`} width={grid.width} height={grid.height}/>
       {grid.sectors.map(s=>{const known=intel.get(s.id),element=ELEMENTS[known?.element];return <polygon key={s.id} data-sector-id={s.id} points={s.polygon.map(p=>p.join(',')).join(' ')} fill={known?ownerColour(known.owner,strategy):state?.can_place&&s.biome===state.biome?'#efd06b22':'none'} fillOpacity={known?(known.stale ? .45 : .68):1} stroke={known?known.owner===strategy?.guild_id?'#fff4c7':'#38434b':grid.biomes.find(b=>b.id===s.biome).colour} strokeWidth={known?'2':'1.2'} vectorEffect="non-scaling-stroke"><title>{s.id}{known?` · ${known.owner===null?'Защитники Диких Земель':known.owner===strategy.guild_id?strategy.guild_name:strategy.guilds?.find(g=>g.id===known.owner)?.name||`Гильдия ${known.owner}`}${element?` · ${element.name}`:''}${known.stale?' · Сведения устарели':''}`:' · Не разведан'}</title></polygon>;})}
       <g aria-label="Западная дорога" fill="none" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none">
@@ -179,6 +222,8 @@ export default function FrontierMap({strategy:suppliedStrategy=null,onSector=nul
       {placed && <g aria-label="Поселение вашей гильдии"><circle cx={placed.x} cy={placed.y} r="10" fill={strategy?ownerColour(strategy.guild_id,strategy):'#8c3226'} stroke="#fff3cf" strokeWidth="3"/><text x={placed.x+14} y={placed.y-12} className="frontier-city-label">{state.guild_name}</text></g>}
       {selected && <g aria-label="Выбранное место"><circle cx={selected.x} cy={selected.y} r="10" fill="#f6bd38" stroke="#35291a" strokeWidth="3"/><circle cx={selected.x} cy={selected.y} r="18" fill="none" stroke="#fff8dd" strokeWidth="2"/></g>}
     </svg>
+    {sectorPanel}
+    </div>
     {selected && state?.can_place && <div className="frontier-selection"><p>Выбрана граница: <strong>{selected.sectors.join(' / ')}</strong> · {biome?.name}</p>
       <Button className="fantasy-btn" disabled={busy} onClick={()=>setConfirm(true)}>{state.intent==='found'?'Основать поселение здесь':'Закрепить место поселения'}</Button></div>}
     <Modal show={confirm} onHide={()=>!busy&&setConfirm(false)} centered backdrop={busy?'static':true}>

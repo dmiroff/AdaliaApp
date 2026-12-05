@@ -15,3 +15,14 @@ export function nearestBoundary(grid, biome, point) {
   }
   return best;
 }
+
+export function sectorAt(sectors, {x,y}) {
+  return sectors.find(({polygon})=>{
+    let inside=false;
+    for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+      const [ax,ay]=polygon[i], [bx,by]=polygon[j];
+      if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;
+    }
+    return inside;
+  });
+}

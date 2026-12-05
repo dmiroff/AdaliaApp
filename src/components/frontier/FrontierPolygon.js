@@ -3,6 +3,7 @@ import {Alert, Button, Form, Modal} from 'react-bootstrap';
 import api from '../../http/apiClient';
 import FrontierCommand from './FrontierCommand';
 import FrontierMap from './FrontierMap';
+import {FrontierSectorPanel} from './FrontierSectorActions';
 import elements from './elements.json';
 
 const endpoint = '/frontier-strategy/polygon';
@@ -23,8 +24,10 @@ export default function FrontierPolygon() {
   const [origin, setOrigin] = useState('');
   const [army, setArmy] = useState('');
   const [action, setAction] = useState('patrol');
+  const [choosingNeutral, setChoosingNeutral] = useState(false);
   const [caravan, setCaravan] = useState('');
   const [error, setError] = useState('');
+  const [neutralError, setNeutralError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState(null);
@@ -71,6 +74,67 @@ export default function FrontierPolygon() {
   const selectedArmy = neutral.find(unit => unit.id === army);
   const nameOf = owner => map?.guilds.find(guild => guild.id === owner)?.name || 'Нейтралы';
   const submitGuildOrder = ({request_id, ...order}) => apply('order', order, request_id);
+  const chooseSector = cell => {setSector(cell);setCaravan('');setNeutralError('');};
+  const availableCaravans = map?.caravans.filter(c => c.status === 'moving' && c.at === sector) || [];
+  const options = selected ? [
+    ...(selected.owner === null ? ['patrol'] : ['capture','raid']),
+    ...(selected.features?.some(f => f.kind === 'castle') ? ['siege'] : []),
+    ...(availableCaravans.length ? ['intercept'] : []),
+    ...(neutral.some(unit => unit.status === 'march') ? ['stop'] : []),
+  ] : [];
+  const neutralAction = options.includes(action) ? action : options[0];
+  const originAvailable = !!origin && map?.sectors.some(cell => cell.id === origin && cell.owner === null);
+  const from = originAvailable ? origin : selected?.owner === null ? sector : '';
+  const listedCaravan = availableCaravans.find(c => c.id === caravan) || (availableCaravans.length === 1 ? availableCaravans[0] : null);
+  const neutralReady = neutralAction === 'stop' ? selectedArmy?.status === 'march' :
+    (army ? ['idle','garrison'].includes(selectedArmy?.status) : !!from) &&
+    (neutralAction !== 'intercept' || !!listedCaravan);
+  const renderSector = () => selected && <FrontierSectorPanel sector={sector}
+    brief={`${elements[selected.element]?.name || selected.element} · ${nameOf(selected.owner)}`}
+    onClose={() => {chooseSector('');setChoosingNeutral(false);}}>
+    <div className="frontier-sector-primary">
+      <Button disabled={busy} aria-expanded={choosingNeutral}
+        onClick={() => setChoosingNeutral(value => !value)}>Приказать нейтралам</Button>
+      {selected.owner === null && <Button variant="outline-secondary" disabled={busy}
+        onClick={() => {setOrigin(sector);setArmy('');setAction('patrol');setChoosingNeutral(true);}}>Выбрать источником</Button>}
+    </div>
+    {!choosingNeutral && originAvailable && <p className="frontier-sector-hint">Исходный сектор {origin}</p>}
+    {choosingNeutral && <form className="frontier-sector-march" onSubmit={event => {
+      event.preventDefault();
+      if (!neutralReady || busy)return;
+      setNeutralError('');
+      apply('neutral',{action:neutralAction,army,origin:from,target:sector,caravan:listedCaravan?.id || ''})
+        .catch(e=>setNeutralError(message(e)));
+    }}>
+      <Form.Label htmlFor="polygon-neutral-army">Местный отряд</Form.Label>
+      <Form.Select id="polygon-neutral-army" value={army} onChange={event => setArmy(event.target.value)}>
+        <option value="">Поднять новый отряд</option>
+        {neutral.map(unit => <option key={unit.id} value={unit.id}>
+          {unit.name || unit.id} · {unit.at} · {travelStatus[unit.status] || unit.status}
+        </option>)}
+      </Form.Select>
+      {!army && <p className="frontier-sector-hint">
+        {from ? `Исходный сектор ${from}` : 'Выберите свободную клетку и нажмите «Выбрать источником».'}
+      </p>}
+      <Form.Label htmlFor="polygon-neutral-action">Приказ местным войскам</Form.Label>
+      <Form.Select id="polygon-neutral-action" value={neutralAction} onChange={event => setAction(event.target.value)}>
+        {options.map(id => <option value={id} key={id}>{actions[id]}</option>)}
+      </Form.Select>
+      {neutralAction === 'intercept' && <>
+        <Form.Label htmlFor="polygon-caravan">Караван для перехвата</Form.Label>
+        <Form.Select id="polygon-caravan" value={listedCaravan?.id || ''} onChange={event => setCaravan(event.target.value)}>
+          <option value="">Выберите караван</option>
+          {availableCaravans.map(c => <option value={c.id} key={c.id}>{c.id} · {nameOf(c.owner)} → {c.target}</option>)}
+        </Form.Select>
+      </>}
+      {selectedArmy?.status === 'march' && neutralAction !== 'stop' &&
+        <p className="frontier-sector-hint">Остановите отряд, чтобы отдать новый приказ.</p>}
+      {neutralAction === 'stop' && selectedArmy?.status !== 'march' &&
+        <p className="frontier-sector-hint">Выберите отряд в походе.</p>}
+      {neutralError && <Alert role="alert" variant="danger">{neutralError}</Alert>}
+      <Button disabled={busy || !neutralReady} type="submit">Отдать приказ</Button>
+    </form>}
+  </FrontierSectorPanel>;
 
   return <section className="frontier-command fantasy-paper" aria-label="Полигон Диких Земель">
     <h2>Полигон Диких Земель</h2>
@@ -100,7 +164,7 @@ export default function FrontierPolygon() {
       {guildId ? (data.guild?.guild_id === Number(guildId) && <FrontierCommand key={`${data.id}:${guildId}`}
         polygon={{id:data.id, data:data.guild, submit:submitGuildOrder}}/>)
       : <>
-        <FrontierMap strategy={map} polygon activeSector={sector} onSector={setSector}/>
+        <FrontierMap strategy={map} polygon activeSector={sector} onSector={chooseSector} renderSector={renderSector}/>
         <div className="frontier-command-card">
           <h3>Тестовая гильдия</h3>
           <p>Укажите свободный сектор на карте. Гильдия получит поселение, бойцов ближайшей фракции и запасы.</p>
@@ -111,7 +175,7 @@ export default function FrontierPolygon() {
             </Form.Group>
             <Form.Group controlId="polygon-sector">
               <Form.Label>Выбранный сектор</Form.Label>
-              <Form.Control maxLength={8} value={sector} onChange={e => setSector(e.target.value.toUpperCase())}/>
+              <Form.Control readOnly value={sector} placeholder="Выберите на карте"/>
             </Form.Group>
             <Button disabled={busy || !selected || selected.owner !== null || !name.trim()}
               onClick={async () => {if (await submit('guild', {name, sector})) setName('');}}>Создать гильдию</Button>
@@ -120,40 +184,8 @@ export default function FrontierPolygon() {
         </div>
         <div className="frontier-command-card">
           <h3>Нейтральные отряды</h3>
-          <div className="frontier-command-fields">
-            <Form.Group controlId="polygon-neutral-army">
-              <Form.Label>Местный отряд</Form.Label>
-              <Form.Select value={army} onChange={e => setArmy(e.target.value)}>
-                <option value="">Поднять новый отряд</option>
-                {neutral.map(unit => <option key={unit.id} value={unit.id}>{unit.at} · {unit.name || unit.id}</option>)}
-              </Form.Select>
-            </Form.Group>
-            {!army && <Form.Group controlId="polygon-neutral-origin">
-              <Form.Label>Исходный сектор</Form.Label>
-              <Form.Control maxLength={8} value={origin} onChange={e => setOrigin(e.target.value.toUpperCase())}/>
-              <Button variant="outline-secondary" disabled={!selected} onClick={() => setOrigin(sector)}>Взять с карты</Button>
-            </Form.Group>}
-            <Form.Group controlId="polygon-neutral-action">
-              <Form.Label>Приказ местным войскам</Form.Label>
-              <Form.Select value={action} onChange={e => setAction(e.target.value)}>
-                {Object.entries(actions).map(([id, title]) => <option value={id} key={id}>{title}</option>)}
-              </Form.Select>
-            </Form.Group>
-            {action === 'intercept' && <Form.Group controlId="polygon-caravan">
-              <Form.Label>Караван для перехвата</Form.Label>
-              <Form.Select value={caravan} onChange={e => setCaravan(e.target.value)}>
-                <option value="">Выберите караван</option>
-                {map.caravans.filter(c => c.status === 'moving' && !c.at.startsWith('base:')).map(c =>
-                  <option value={c.id} key={c.id}>{c.id} · {nameOf(c.owner)} · {c.at} → {c.target}</option>)}
-              </Form.Select>
-            </Form.Group>}
-            <Button disabled={busy || (action === 'stop' ? selectedArmy?.status !== 'march' :
-              (army ? !selectedArmy || selectedArmy.status === 'march' : !origin)
-              || (action === 'intercept' ? !caravan : !selected))}
-              onClick={() => submit('neutral', {action, army, origin, target:sector, caravan})}>Отдать приказ</Button>
-            <Button variant="outline-secondary" disabled={busy} onClick={() => submit('neutral', {action:'wave'})}>Запустить рейд по правилам ИИ</Button>
-          </div>
-          {action !== 'stop' && action !== 'intercept' && <p>Цель приказа {sector || 'выберите на карте'}.</p>}
+          <Button variant="outline-secondary" disabled={busy}
+            onClick={() => submit('neutral', {action:'wave'})}>Запустить рейд по правилам ИИ</Button>
           {neutral.map(unit => {
             const order = map.orders.find(row => row.army === unit.id);
             return <div key={unit.id} className="frontier-command-card">

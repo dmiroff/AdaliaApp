@@ -1,0 +1,116 @@
+import React, {useId, useState} from 'react';
+import {Button, Form} from 'react-bootstrap';
+
+export const marchActions={
+  capture:'Захватить сектор', raid:'Совершить набег', reinforce:'Усилить гарнизон', siege:'Осадить замок'
+};
+
+function attackCondition(data, owner){
+  if(owner===null)return '';
+  if(owner===data.guild_id)return 'Сектор принадлежит вашей гильдии.';
+  const treaties=(data.treaties||[]).filter(t=>t.guilds.includes(owner));
+  if(treaties.some(t=>
+    (['nap','alliance'].includes(t.kind)&&(t.status==='active'||t.break_until>data.clock))
+    || (t.kind==='truce'&&t.expires>data.clock)
+  ))return 'Договор с владельцем запрещает нападение.';
+  const war=(data.wars||[]).some(w=>w.status==='active'&&
+    w.sides.some((side,i)=>side.includes(data.guild_id)&&w.sides[1-i].includes(owner)));
+  return war?'':'Для нападения нужна война с владельцем.';
+}
+
+function marchOptions(data, sector){
+  if(!sector||sector.stale)return {moves:[],reason:'Сначала разведайте сектор.'};
+  const own=sector.owner===data.guild_id;
+  const ally=(data.treaties||[]).some(t=>t.kind==='alliance'&&t.guilds.includes(sector.owner)
+    &&t.status==='active'&&(!t.expires||t.expires>data.clock));
+  const moves=[];
+  if(own||ally)moves.push('reinforce');
+  const reason=attackCondition(data,sector.owner);
+  if(!reason)moves.push('capture','raid');
+  const castle=sector.features?.find(f=>f.kind==='castle');
+  if(castle&&!castle.legacy_siege&&!attackCondition(data,castle.owner))moves.push('siege');
+  return {moves,reason:moves.length?'':reason};
+}
+
+export function FrontierSectorPanel({sector, brief, onClose, children}){
+  const id=useId();
+  return <aside className="frontier-sector-panel" aria-label="Действия с сектором"
+    onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onClose();}}}>
+    <header className="frontier-sector-heading">
+      <div>
+        <h3 id={id}>{sector}</h3>
+        <p>{brief}</p>
+      </div>
+      <Button variant="link" className="frontier-sector-close" aria-label="Закрыть карточку сектора"
+        onClick={onClose}>×</Button>
+    </header>
+    <div className="frontier-sector-body" aria-labelledby={id}>{children}</div>
+  </aside>;
+}
+
+export default function FrontierSectorActions({data, sectorId, sector, guildName, armies, armyId, onArmy,
+  order, onFormArmy, onClose, disabled, formatArmy, formatTime, children}){
+  const [choosing,setChoosing]=useState(false);
+  const [draftAction,setDraftAction]=useState('');
+  const armySelectId=useId();
+  const actionSelectId=useId();
+  const hasBase=!data.bases||data.bases.some(base=>base.guild_id===data.guild_id);
+  const canCommand=data.can_manage&&hasBase;
+  const scouts=data.orders.filter(o=>o.kind==='scout');
+  const scoutOnWay=scouts.some(o=>o.target===sectorId);
+  const route=data.orders.find(o=>o.kind!=='scout'&&o.target===sectorId)||scouts.find(o=>o.target===sectorId);
+  const {moves,reason}=marchOptions(data,sector);
+  const currentArmy=armies.find(a=>a.id===armyId)||(armies.length===1?armies[0]:null);
+  const action=moves.includes(draftAction)?draftAction:moves[0];
+  const blocked=disabled||data.syncing;
+  const owner=sector?(sector.owner===null?'Дикие Земли':guildName(sector.owner)):'Разведданных нет';
+
+  const submitMarch=()=>{
+    if(!currentArmy||!action)return;
+    order('move',{army:currentArmy.id,sector:sectorId,action},
+      `${marchActions[action]} ${sectorId}`,
+      `Отряд ${currentArmy.name||currentArmy.id} идёт из ${formatArmy(currentArmy.at)} в ${sectorId}.`);
+  };
+
+  return <FrontierSectorPanel sector={sectorId}
+    brief={sector?.stale?`${owner} · сведения устарели`:owner} onClose={onClose}>
+    {canCommand&&<>
+      <div className="frontier-sector-primary">
+        <Button disabled={blocked||scoutOnWay||scouts.length>=3} onClick={()=>
+          order('scout',{sector:sectorId},`Разведать ${sectorId}`,'Разведданные актуальны сутки.')}>
+          {scoutOnWay?'Разведчик в пути':'Разведать'}
+        </Button>
+        <Button variant="outline-secondary" disabled={blocked||!moves.length||!armies.length}
+          aria-expanded={choosing&&!!moves.length&&!!armies.length}
+          onClick={()=>setChoosing(open=>!open)}>Отправить отряд</Button>
+      </div>
+      {data.syncing&&<p className="frontier-sector-hint">Идёт автобой. Приказы снова станут доступны после расчёта.</p>}
+      {scouts.length>=3&&!scoutOnWay&&<p className="frontier-sector-hint">Все три разведчика в пути.</p>}
+      {reason&&<p className="frontier-sector-hint">{reason}</p>}
+      {!!moves.length&&!armies.length&&(data.armies.length?
+        <p className="frontier-sector-hint">Свободных отрядов нет.</p>:
+        <Button variant="outline-secondary" className="frontier-sector-wide" onClick={onFormArmy}>Сформировать отряд</Button>)}
+      {choosing&&!!moves.length&&!!armies.length&&<form className="frontier-sector-march" onSubmit={event=>{
+        event.preventDefault();
+        if(!blocked)submitMarch();
+      }}>
+        <Form.Label htmlFor={armySelectId}>Отряд</Form.Label>
+        <Form.Select id={armySelectId} value={currentArmy?.id||''} onChange={event=>onArmy(event.target.value)} required>
+          <option value="" disabled>Выберите отряд</option>
+          {armies.map(a=><option value={a.id} key={a.id}>{a.name||a.id} · {formatArmy(a.at)}</option>)}
+        </Form.Select>
+        <Form.Label htmlFor={actionSelectId}>Приказ</Form.Label>
+        <Form.Select id={actionSelectId} value={action} onChange={event=>setDraftAction(event.target.value)}>
+          {moves.map(kind=><option value={kind} key={kind}>{marchActions[kind]}</option>)}
+        </Form.Select>
+        <Button type="submit" disabled={blocked||!currentArmy}>Подготовить приказ</Button>
+      </form>}
+    </>}
+    {!hasBase&&data.can_manage&&<p className="frontier-sector-hint">Для приказов нужно место поселения.</p>}
+    {route&&<p className="frontier-sector-route">
+      <strong>{route.kind==='scout'?'Разведка':'Поход'} → {route.target}</strong>
+      {route.next&&<span>Следующий переход {formatTime(route.next)}</span>}
+    </p>}
+    {children}
+  </FrontierSectorPanel>;
+}

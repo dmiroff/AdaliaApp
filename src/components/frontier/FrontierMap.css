@@ -1,3 +1,100 @@
 .frontier-map-panel{padding:clamp(12px,2vw,24px);color:#30291f}.frontier-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}.frontier-tools button{min-width:44px;min-height:44px}.frontier-tools label{display:flex;gap:8px;align-items:center;margin:0}.frontier-legend{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0}.frontier-legend span{display:flex;gap:6px;align-items:center}.frontier-legend i{width:12px;height:12px;border-radius:50%}.frontier-map-canvas{display:block;width:100%;height:65vh;min-height:380px;max-height:720px;border:1px solid #a99a7a;border-radius:8px;background:#adc4db;touch-action:none;user-select:none;cursor:grab}.frontier-map-canvas:active{cursor:grabbing}.frontier-sector-label{font:12px sans-serif;fill:#26332c;paint-order:stroke;stroke:#fff5dc;stroke-width:3;pointer-events:none}.frontier-city-label{font:bold 18px sans-serif;fill:#30291f;paint-order:stroke;stroke:#fff5dc;stroke-width:4;pointer-events:none}.frontier-selection{padding:12px;margin-top:12px;border:1px solid #a99a7a;border-radius:8px}.frontier-selection button{width:100%;min-height:44px}
 
 .frontier-colour-picker{padding:14px;border:1px solid #a99a7a;border-radius:8px;margin:14px 0}.frontier-colour-picker>label{display:inline-flex;align-items:center;gap:12px;margin:10px 16px 10px 0}.frontier-colour-picker input[type=color]{width:58px;height:44px;padding:3px}.frontier-colour-chip{display:inline-block;width:18px;height:18px;vertical-align:middle;border:1px solid #403b32;border-radius:4px}.frontier-colour-palette{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:8px;max-width:620px}.frontier-colour-palette button{width:100%;height:44px;border:2px solid transparent;border-radius:5px}.frontier-colour-palette button[aria-pressed=true]{outline:3px solid #2b2b2b;outline-offset:1px}.frontier-colour-palette button:disabled{opacity:.3;cursor:not-allowed}.frontier-colour-picker details{margin-top:14px}
+
+.frontier-sector-picker {
+  margin: 0 0 .75rem;
+  max-width: 22rem;
+}
+.frontier-sector-picker select { margin-top: .5rem; min-height: 44px; }
+.frontier-map-canvas[data-frontier-selectable="true"] polygon[data-sector-id] { pointer-events: all; }
+.frontier-map-canvas[data-frontier-selectable="true"]:not(:active) polygon[data-sector-id]:hover {
+  stroke: #f7e9be;
+  stroke-width: 2.5;
+}
+.frontier-map-layout--actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
+  gap: .75rem;
+  align-items: start;
+}
+.frontier-sector-panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #a88b58;
+  border-radius: 12px;
+  background: #faeed6;
+  color: #352818;
+  box-shadow: 0 5px 16px #39270d22;
+}
+.frontier-sector-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: .75rem;
+  padding: .8rem 1rem .7rem;
+  background: #efe0bb;
+  border-bottom: 1px solid #c8ae7e;
+}
+.frontier-sector-heading h3 { margin: 0; font-size: 1.35rem; }
+.frontier-sector-heading p { margin: .2rem 0 0; }
+.frontier-sector-heading .frontier-sector-close {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  line-height: 1;
+  color: #463018;
+  font-size: 1.55rem;
+  text-decoration: none;
+}
+.frontier-sector-body {
+  padding: .8rem;
+  max-height: min(52dvh, 32rem);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.frontier-sector-primary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .45rem;
+}
+.frontier-sector-panel button,
+.frontier-sector-panel .form-control,
+.frontier-sector-panel .form-select { min-height: 44px; }
+.frontier-sector-wide { width: 100%; }
+.frontier-sector-hint { margin: .6rem 0; font-size: .9rem; }
+.frontier-sector-march {
+  display: grid;
+  gap: .35rem;
+  margin-top: .7rem;
+}
+.frontier-sector-march label,
+.frontier-sector-march .form-select { margin: 0; }
+.frontier-sector-march button { margin-top: .3rem; }
+.frontier-sector-route {
+  display: grid;
+  gap: .1rem;
+  margin: .7rem 0 0;
+  padding: .55rem;
+  border-radius: 6px;
+  background: #e8dfbc;
+  font-size: .9rem;
+}
+.frontier-sector-details { margin-top: .75rem; }
+.frontier-sector-details .frontier-command-fields label { min-width: min(10rem, 100%); }
+
+@media (max-width: 767.98px) {
+  .frontier-map-layout--actions { display: block; }
+  .frontier-map-canvas { scroll-margin-top: 4.5rem; }
+  .frontier-sector-panel {
+    position: fixed;
+    z-index: 1026;
+    right: max(.5rem, env(safe-area-inset-right));
+    left: max(.5rem, env(safe-area-inset-left));
+    bottom: max(.5rem, env(safe-area-inset-bottom));
+  }
+  body.has-mobile-bottom-nav .frontier-sector-panel { bottom: calc(5.2rem + env(safe-area-inset-bottom)); }
+  .frontier-sector-heading { padding: .55rem .75rem; }
+  .frontier-sector-body { max-height: min(47dvh, 24rem); }
+  .frontier-sector-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

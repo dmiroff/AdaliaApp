@@ -19,9 +19,8 @@ const Map = observer(() => {
   const mirror = isFrontierObservationHost();
   const admin = mirror && user.FrontierAdmin;
   const tabs = [
-    ['westlands','Дикие Земли · секторы'],
+    ['westlands','Дикие Земли'],
     ['world','Карта мира'],
-    ...(mirror ? [['orders','Приказы гильдии']] : []),
     ...(admin ? [['polygon','Полигон админа']] : []),
   ];
   const region = tabs.find(([id]) => id === params.get('view'))?.[0] || 'westlands';
@@ -32,9 +31,8 @@ const Map = observer(() => {
           <h1 className="fantasy-text-gold text-center mb-4">🗺️ Карта Мира</h1>
           <div className="d-flex gap-2 mb-3 flex-wrap">{tabs.map(([id,title]) =>
             <Button key={id} aria-pressed={region===id} onClick={() => setParams({view:id})}>{title}</Button>)}</div>
-          {region==='westlands' && <FrontierMap/>}
+          {region==='westlands' && (mirror ? <FrontierCommand/> : <FrontierMap/>)}
           {region==='world' && <InteractiveMap/>}
-          {region==='orders' && <FrontierCommand/>}
           {region==='polygon' && <FrontierPolygon/>}
         </Col>
       </Row>

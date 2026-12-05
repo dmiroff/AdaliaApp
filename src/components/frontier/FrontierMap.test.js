@@ -109,3 +109,32 @@ test('ordinary mirror map loads known ownership without revealing unexplored sec
  expect(container.querySelector(`polygon[data-sector-id="${b.id}"]`).getAttribute('fill')).toBe('none');
  expect(api.post).not.toHaveBeenCalled();
 });
+
+test('tapping selects a sector, dragging and pinching do not, and the same selection is available from the list',async()=>{
+ api.get.mockResolvedValue({data:{can_place:false,position:null}});
+ const onSector=jest.fn();
+ const [first,second]=grid.sectors;
+ await act(async()=>root.render(<FrontierMap strategy={null} onSector={onSector}/>));
+ const svg=container.querySelector('svg');
+ const at=(sector,pointerId=1)=>({pointerId,clientX:sector.label[0],clientY:sector.label[1],button:0});
+ await act(async()=>{
+  Simulate.pointerDown(svg,at(first));
+  Simulate.pointerUp(svg,at(first));
+ });
+ expect(onSector).toHaveBeenLastCalledWith(first.id);
+ await act(async()=>{
+  Simulate.pointerDown(svg,at(first));
+  Simulate.pointerMove(svg,{...at(first),clientX:first.label[0]+30});
+  Simulate.pointerUp(svg,{...at(first),clientX:first.label[0]+30});
+  Simulate.pointerDown(svg,at(first));
+  Simulate.pointerDown(svg,at(second,2));
+  Simulate.pointerMove(svg,{...at(second,2),clientX:second.label[0]+25});
+  Simulate.pointerUp(svg,at(second,2));
+  Simulate.pointerUp(svg,at(first));
+ });
+ expect(onSector).toHaveBeenCalledTimes(1);
+ const select=container.querySelector('.frontier-sector-picker select');
+ await act(async()=>Simulate.change(select,{target:{value:second.id}}));
+ expect(onSector).toHaveBeenLastCalledWith(second.id);
+ expect(api.post).not.toHaveBeenCalled();
+});
