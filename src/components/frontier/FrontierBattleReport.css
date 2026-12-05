@@ -1,0 +1,75 @@
+.frontier-report-modal .frontier-casualty-sides {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.frontier-casualty-sides > section { background: #f9f0d7; }
+.frontier-casualty-sides h4, .frontier-casualty-toolbar h4 { margin: 0; font-size: 1.05rem; }
+.frontier-casualty-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(3.9rem, 1fr));
+  gap: .35rem;
+  margin: .55rem 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.frontier-casualty-totals > div { background: #eee2c6; border-radius: .4rem; padding: .3rem .4rem; }
+.frontier-casualty-totals dt { font-size: .73rem; font-weight: 600; }
+.frontier-casualty-totals dd { font-size: 1.12rem; font-weight: 720; line-height: 1.28; margin: 0; }
+.frontier-casualty-sides [data-stat=dead], .frontier-casualty-table [data-stat=dead] { color: #842e2c; }
+.frontier-casualty-sides [data-stat=wounded], .frontier-casualty-table [data-stat=wounded] { color: #755022; }
+.frontier-hardest-hit { margin-top: .55rem; padding-top: .45rem; border-top: 1px solid #d5c4a4; font-size: .84rem; }
+.frontier-casualty-sides .frontier-hardest-hit ul { list-style: none; padding: 0; margin: .2rem 0 0; }
+.frontier-hardest-hit li + li { margin-top: .25rem; }
+.frontier-hardest-hit small, .frontier-casualty-table small { display: block; color: #625844; font-size: .76rem; }
+.frontier-casualty-note { color: #5f513b; font-size: .85rem; }
+
+.frontier-casualty-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem .7rem;
+  align-items: center;
+  margin-bottom: .45rem;
+}
+.frontier-casualty-toolbar [role=group] { display: flex; flex-wrap: wrap; gap: .25rem; }
+.frontier-casualty-toolbar button {
+  border: 1px solid #9a8660;
+  border-radius: .42rem;
+  background: #f9f2dd;
+  color: #2b302b;
+  padding: .3rem .5rem;
+  font-size: .84rem;
+}
+.frontier-casualty-toolbar button[aria-pressed=true] { border-color: #2c4a59; background: #2c4a59; color: #fff; }
+.frontier-casualty-toolbar label { margin-left: auto; font-size: .84rem; }
+.frontier-casualty-toolbar input { vertical-align: middle; accent-color: #2c4a59; }
+.frontier-casualty-table { width: 100%; margin-bottom: 1rem; font-size: .87rem; font-variant-numeric: tabular-nums; }
+.frontier-casualty-table :is(th,td) { padding: .38rem .55rem; }
+.frontier-casualty-table thead { background: #e8dbbd; }
+.frontier-casualty-table [data-stat] { text-align: center; white-space: nowrap; }
+.frontier-casualty-table td { width: 12%; font-weight: 650; }
+.frontier-casualty-army { background: #f0e2c3; }
+.frontier-casualty-unit { border-bottom: 1px solid #d6c6a9; }
+.frontier-casualty-mobile-label { display: none; }
+
+@media (max-width: 575px) {
+  .frontier-report-modal .frontier-casualty-sides { gap: .4rem; }
+  .frontier-report-modal .frontier-casualty-sides > section { padding: .55rem; }
+  .frontier-casualty-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .frontier-casualty-totals > div { padding: .25rem; }
+  .frontier-casualty-totals [data-stat=kills] { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+  .frontier-casualty-toolbar { align-items: flex-start; }
+  .frontier-casualty-toolbar h4 { flex-basis: 100%; }
+  .frontier-casualty-toolbar button { min-height: 44px; }
+  .frontier-casualty-toolbar label { margin: .6rem 0 .25rem; }
+  .frontier-casualty-table, .frontier-casualty-table tbody, .frontier-casualty-army { display: block; }
+  .frontier-casualty-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .frontier-casualty-unit { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: .35rem 0; }
+  .frontier-casualty-table[data-kills=true] .frontier-casualty-unit { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .frontier-casualty-unit th { grid-column: 1 / -1; }
+  .frontier-casualty-table td { width: auto; padding: .3rem .12rem; }
+  .frontier-casualty-mobile-label { display: block; font-size: .7rem; font-weight: 500; }
+}

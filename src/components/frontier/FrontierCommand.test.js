@@ -204,6 +204,49 @@ test('a base raid report names the participating troops and explains an early de
  expect(dialog.textContent).toContain('Записей 0 из 3');
 });
 
+test('battle report counts losses across both armies and exposes killed and wounded by side', async () => {
+ const attackers = [
+  {side:1,source:'a1',name:'Дозор',units:[
+   {id:'118',name:'Эхо-ворон',count:4,dead:2,wounded:1,ready:1,rescued:1,kills:2},
+   {id:'117',name:'Жук Грома',count:7,dead:3,wounded:1,ready:3,rescued:0,kills:0},
+   {id:'7',name:'Наблюдатель',count:1,dead:0,wounded:0,ready:1,rescued:0,kills:0}]},
+  {side:1,source:'a2',name:'Резерв',units:[
+   {id:'118',name:'Эхо-ворон',count:2,dead:1,wounded:1,ready:0,rescued:0,kills:0}]},
+ ];
+ const defenders = {side:2,source:'sector:Л050',name:'Охрана сектора',units:[
+  {id:'123',name:'Элементаль Звука',count:2,dead:2,wounded:0,ready:0,rescued:0,kills:6}]};
+ api.get.mockImplementation(path=>Promise.resolve({data:path.includes('/battles/')?
+  {id:'b1',status:'finished',kind:'capture',sector:'Л050',result:{winner:1,rounds:9,
+   casualty_stage:'settled',participants:[...attackers,defenders]}}:
+  {...fixture,events:[{id:'e1',title:'Автобой завершён',battle:'b1'}]}}));
+
+ await render();await click('Донесения');await click('Отчёт о бое');
+ const dialog = document.querySelector('[role="dialog"]');
+ const overview = dialog.querySelector('[aria-label="Сводка. Атакующие"]');
+ expect(overview.querySelector('[data-stat="dead"] dd').textContent).toBe('6');
+ expect(overview.querySelector('[data-stat="wounded"] dd').textContent).toBe('3');
+ expect(overview.querySelector('.frontier-hardest-hit').textContent).toContain('Эхо-ворон · 5');
+ expect(dialog.querySelector('table').textContent).toContain('Из раненых спасено лекарями · 1');
+ await act(async () => dialog.querySelector('input[type="checkbox"]').click());
+ expect(dialog.querySelector('table').textContent).not.toContain('Наблюдатель');
+ await click('Защитники');
+ const detail = dialog.querySelector('table');
+ expect(detail.textContent).toContain('Элементаль ЗвукаВсе погибли');
+ expect(detail.querySelector('td[data-stat="kills"]').textContent).toContain('6');
+});
+
+test('archive report labels zero-health troops as defeated before medical recovery', async () => {
+ api.get.mockImplementation(path=>Promise.resolve({data:path.includes('/battles/')?
+  {id:'old-battle',status:'finished',result:{winner:1,rounds:3,casualty_stage:'battle_end',participants:[
+   {side:1,source:'a1',name:'Дозор',units:[{id:'118',name:'Эхо-ворон',count:1,dead:1,wounded:0,ready:0,rescued:0}]},
+  ]}}:{...fixture,events:[{id:'e1',title:'Автобой завершён',battle:'old-battle'}]}}));
+ await render();await click('Донесения');await click('Отчёт о бое');
+ const dialog = document.querySelector('[role="dialog"]');
+ expect(dialog.textContent).toContain('до помощи лекарей');
+ expect(dialog.querySelector('thead [data-stat="dead"]').textContent).toBe('Выбиты');
+ expect(dialog.querySelector('thead [data-stat="kills"]')).toBeNull();
+});
+
 
 test('battle recruitment essence is distinct from supplies, shows reserve and own coalition share',async()=>{
  api.get.mockImplementation(path=>Promise.resolve({data:path.includes('/battles/')?

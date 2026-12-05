@@ -1,5 +1,7 @@
 import React, {useState} from 'react';
 import {Modal} from 'react-bootstrap';
+import FrontierBattleCasualties from './FrontierBattleCasualties';
+import './FrontierBattleReport.css';
 
 const battleNames = {
   capture: 'Захват сектора',
@@ -52,6 +54,8 @@ export default function FrontierBattleReport({report, guildId, onHide}) {
   const title = battleNames[report?.kind];
   const cancelled = report?.status === 'cancelled' || result?.winner === null;
   const reward = result?.recruitment_rewards?.[guildId] || 0;
+  const stage = result?.casualty_stage;
+  const hasCasualties = !cancelled && participantGroups.length > 0 && (stage === 'settled' || stage === 'battle_end');
   return <Modal className="frontier-operation-modal frontier-report-modal" backdropClassName="frontier-operation-backdrop"
     show={!!report} onHide={onHide} size="lg">
     <Modal.Header closeButton>
@@ -62,26 +66,31 @@ export default function FrontierBattleReport({report, guildId, onHide}) {
         <p className="frontier-battle-outcome"><strong>{cancelled ? 'Бой отменён.' : result.winner === 1 ? 'Победили атакующие.' :
           result.winner === 2 ? 'Победили защитники.' : 'Ничья.'}</strong>
           {!cancelled && ` Раундов ${result.rounds}.`}</p>
-        {scoreEnding && <p>{scoreEnding} Исход определён по доле оставшихся ОЗ
+        {hasCasualties && <FrontierBattleCasualties key={report.id || report.at}
+          participants={participantGroups} stage={stage}/>}
+        {!hasCasualties && !!participantGroups.length && <>
+          {!cancelled && <p className="frontier-casualty-note">В старой записи сохранились исходные составы сторон.</p>}
+          <div className="frontier-battle-composition">
+            {[1, 2].map(side => <section key={side} data-side={side}>
+              <header><h4>{side === 1 ? 'Атакующие' : 'Защитники'}</h4>
+                {Number.isFinite(health?.[side-1]) && <span>{number(health[side-1])}% ОЗ</span>}
+              </header>
+              {Number.isFinite(health?.[side-1]) && <progress max={100} value={health[side-1]}
+                aria-label={side===1?'Остаток ОЗ атакующих':'Остаток ОЗ защитников'}/>}
+              {participantGroups.filter(group => group.side === side).map(group => <div key={group.source}>
+                <strong>{group.name}{group.guild_name && ` · ${group.guild_name}`}</strong>
+                {!!group.players && <p>Сопровождающие игроки · {group.players}</p>}
+                <ul>
+                  {group.units.map(unit => <li key={unit.id}>{unit.name} × {unit.count}</li>)}
+                </ul>
+              </div>)}
+              {!participantGroups.some(group => group.side === side) && <p>Войска отсутствуют.</p>}
+            </section>)}
+          </div>
+        </>}
+        {scoreEnding && <p className="frontier-casualty-note">{scoreEnding} Исход определён по доле оставшихся ОЗ
           {health?.length === 2 && ` — ${number(health[0])}% у атакующих и ${number(health[1])}% у защитников`}.</p>}
         {reward > 0 && <p>Эссенция найма вашей гильдии: +{number(reward / 1e6)}</p>}
-        {!!participantGroups.length && <div className="frontier-battle-composition">
-          {[1, 2].map(side => <section key={side} data-side={side}>
-            <header><h4>{side === 1 ? 'Атакующие' : 'Защитники'}</h4>
-              {Number.isFinite(health?.[side-1]) && <span>{number(health[side-1])}% ОЗ</span>}
-            </header>
-            {Number.isFinite(health?.[side-1]) && <progress max={100} value={health[side-1]}
-              aria-label={side===1?'Остаток ОЗ атакующих':'Остаток ОЗ защитников'}/>}
-            {participantGroups.filter(group => group.side === side).map(group => <div key={group.source}>
-              <strong>{group.name}{group.guild_name && ` · ${group.guild_name}`}</strong>
-              {!!group.players && <p>Сопровождающие игроки · {group.players}</p>}
-              <ul>
-                {group.units.map(unit => <li key={unit.id}>{unit.name} × {unit.count}</li>)}
-              </ul>
-            </div>)}
-            {!participantGroups.some(group => group.side === side) && <p>Войска отсутствуют.</p>}
-          </section>)}
-        </div>}
         {!!result.log?.length && <BattleLog key={report.id||report.at}
           rows={result.log} defaultOpen={!participantGroups.length}/>}
       </> : <p>Бой рассчитывается.</p>}
