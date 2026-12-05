@@ -24,6 +24,8 @@ const Guild = React.lazy(() => import('../pages/Guild'));
 const TermsAndPrivacyPage = React.lazy(() => import('../pages/TermsAndPrivacyPage'));
 const Help = React.lazy(() => import('../pages/Help'));
 const T3Builder = React.lazy(() => import('../pages/T3Builder'));
+const polygonRouteAllowed = (path, frontier) =>
+    ['/t3', '/play-draft', '/help'].includes(path) || (frontier && path === '/map');
 
 const LoadingScreen = ({ message = "Загружаем Адалию…" }) => (
     <div className="app-loading" role="status" aria-live="polite">
@@ -106,7 +108,9 @@ const AppRouter = observer(() => {
             }
             if (verifyResult.valid) {
                 const polygonOnly = verifyResult.data?.polygon_only === true;
+                const frontierAvailable = verifyResult.data?.frontier_access === true;
                 user.setPolygonOnly?.(polygonOnly);
+                user.setFrontierAccess?.(frontierAvailable, verifyResult.data?.frontier_admin === true);
                 if (!polygonOnly && window.location.hostname === 'test.adaliagame.ru' && sessionStorage.getItem('navyi_return') === '1') {
                     sessionStorage.removeItem('navyi_return');
                     window.location.assign('/navyi/');
@@ -114,7 +118,7 @@ const AppRouter = observer(() => {
                 }
                 user.setIsAuth(true);
                 user.setUser(parseInt(userId));
-                if (polygonOnly && !['/t3', '/play-draft', '/help'].includes(location.pathname)) {
+                if (polygonOnly && !polygonRouteAllowed(location.pathname, frontierAvailable)) {
                     navigate('/t3', {replace: true});
                 }
             } else {
@@ -140,7 +144,7 @@ const AppRouter = observer(() => {
     }, [checkAuth]);
 
     const ProtectedRoute = ({ children }) => {
-        if (user.PolygonOnly && !['/t3', '/play-draft', '/help'].includes(location.pathname)) {
+        if (user.PolygonOnly && !polygonRouteAllowed(location.pathname, user.FrontierAvailable)) {
             return <Navigate to="/t3" replace />;
         }
         if (isChecking && !isInitialized) {

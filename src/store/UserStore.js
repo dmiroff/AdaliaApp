@@ -11,6 +11,8 @@ export default class UserStore {
         this._selected_type = null;
         this._loading = false;
         this._polygonOnly = false;
+        this._frontierAvailable = false;
+        this._frontierAdmin = false;
         makeAutoObservable(this, {_inventoryBrowse: observable.ref});
     }
 
@@ -20,6 +22,14 @@ export default class UserStore {
 
     setPolygonOnly(value) { this._polygonOnly = Boolean(value); }
     get PolygonOnly() { return this._polygonOnly; }
+
+    setFrontierAccess(available, admin) {
+        this._frontierAvailable = available;
+        this._frontierAdmin = admin;
+    }
+
+    get FrontierAvailable() { return this._frontierAvailable; }
+    get FrontierAdmin() { return this._frontierAdmin; }
 
     setUser(user) {
         const id = typeof user === 'object' && user?.id

@@ -95,8 +95,9 @@ const NavBar = observer(() => {
   };
 
   const trialLinks = isT3BuilderEnabled() ? [['/t3', '🧪 Сборка Т3']] : [];
-  const desktopItems = user.PolygonOnly ? [[GAME_DRAFT_ROUTE, 'Игровой чат'], ...trialLinks] : [...trialLinks, ...(isGameDraftEnabled() ? [[GAME_DRAFT_ROUTE, 'Игровой чат'], ...navigationItems] : navigationItems), ...(canPlayNavyi ? [['/navyi/', '🌲 Навьи тропы']] : [])];
-  const primaryItems = user.PolygonOnly ? [[GAME_DRAFT_ROUTE, '✉️', 'Игровой чат'], ['/t3', '🧪', 'Сборка Т3']] : mobilePrimaryItems;
+  const frontierLinks = user.FrontierAvailable ? [['/map', '🗺️', 'Карта']] : [];
+  const desktopItems = user.PolygonOnly ? [[GAME_DRAFT_ROUTE, 'Игровой чат'], ...trialLinks, ...frontierLinks.map(([path,,label])=>[path,label])] : [...trialLinks, ...(isGameDraftEnabled() ? [[GAME_DRAFT_ROUTE, 'Игровой чат'], ...navigationItems] : navigationItems), ...(canPlayNavyi ? [['/navyi/', '🌲 Навьи тропы']] : [])];
+  const primaryItems = user.PolygonOnly ? [[GAME_DRAFT_ROUTE, '✉️', 'Игровой чат'], ['/t3', '🧪', 'Сборка Т3'], ...frontierLinks] : mobilePrimaryItems;
   const moreItems = user.PolygonOnly ? [] : [...(isT3BuilderEnabled() ? [['/t3', '🧪', 'Сборка Т3']] : []), ...(isGameDraftEnabled() ? [[GAME_DRAFT_ROUTE, '✉️', 'Игровой чат'], ...mobileMoreItems] : mobileMoreItems), ...(canPlayNavyi ? [['/navyi/', '🌲', 'Навьи тропы']] : [])];
   const moreSectionIsActive = moreItems.some(([path]) => location.pathname.startsWith(path));
 
@@ -145,7 +146,7 @@ const NavBar = observer(() => {
       </Navbar>
 
       {user.IsAuth && (
-        <nav className="mobile-bottom-nav d-lg-none" aria-label="Основная навигация" style={user.PolygonOnly ? {gridTemplateColumns:'repeat(2,minmax(0,1fr))'} : undefined}>
+        <nav className="mobile-bottom-nav d-lg-none" aria-label="Основная навигация" style={user.PolygonOnly ? {gridTemplateColumns:`repeat(${primaryItems.length},minmax(0,1fr))`} : undefined}>
           {primaryItems.map(([path, icon, label]) => (
             <button
               key={path}

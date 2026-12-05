@@ -2,7 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {Alert,Button} from 'react-bootstrap';
 import api from '../../http/apiClient';
 
-export default function GuildColourPicker({data,onSaved}){
+export default function GuildColourPicker({data,onSaved,submit=null}){
  const [colour,setColour]=useState(data.guild_colour),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  useEffect(()=>setColour(data.guild_colour),[data.guild_colour]);
  const owners=[{id:data.guild_id,name:data.guild_name,colour:data.guild_colour},...(data.guilds||[])];
@@ -12,8 +12,9 @@ export default function GuildColourPicker({data,onSaved}){
  const save=async()=>{
   if(busy||occupied||grey)return;setBusy(true);setError('');setNotice('');
   try{
-   const result=await api.post('/frontier-strategy/order',{kind:'set_colour',guild_id:data.guild_id,request_id:crypto.randomUUID(),args:{colour}});
-   await onSaved();setNotice(result.data.message||'Цвет сохранён.');
+   const request={kind:'set_colour',guild_id:data.guild_id,request_id:crypto.randomUUID(),args:{colour}};
+   const result=await (submit?submit(request):api.post('/frontier-strategy/order',request));
+   if(!submit)await onSaved();setNotice(result.data.message||'Цвет сохранён.');
   }catch(e){setError(e.response?.data?.detail||'Не удалось сохранить цвет. Обновите карту и повторите.');}
   finally{setBusy(false);}
  };

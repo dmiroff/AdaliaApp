@@ -1,6 +1,8 @@
 // Guild.js - оптимизированная версия с атрибутами и навыками в деталях
 import React, { useState, useContext, useEffect, useRef, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
+import { isFrontierObservationHost } from "../components/frontier/observation";
 import { 
   Container, 
   Spinner, 
@@ -1783,6 +1785,9 @@ const Guild = observer(() => {
 
   return (
     <Container fluid className="guild-container">
+      {guild.hasGuild && isFrontierObservationHost() && <Link className="btn fantasy-btn mb-3" to="/map?view=orders">
+        Дикие Земли · карта и приказы
+      </Link>}
       {error && (
         <Alert variant="danger" dismissible onClose={() => setError("")} className="mt-3">
           <i className="fas fa-exclamation-triangle me-2"></i>
