@@ -178,6 +178,26 @@ test('a cancelled battle is displayed as cancelled rather than a draw',async()=>
  const dialog=document.querySelector('[role="dialog"]');expect(dialog.textContent).toContain('Бой отменён.');expect(dialog.textContent).not.toContain('ничья');expect(dialog.textContent).not.toContain('Победитель:');
 });
 
+test('a base raid report names the participating troops and explains an early decision on health',async()=>{
+ api.get.mockImplementation(path=>Promise.resolve({data:path.includes('/battles/')?
+  {status:'finished',kind:'raid_base',sector:'П001',result:{winner:2,rounds:12,
+   decision:{reason:'no_damage',health_percent:[64.5,92]},
+   participants:[
+    {side:1,source:'n9',name:'Местный отряд n9',units:[{id:'118',name:'Эхо-ворон',count:3}]},
+    {side:2,source:'home:0',name:'Гарнизон поселения',guild_name:'Тестовая гильдия',units:[{id:'123',name:'Элементаль Звука',count:2}]}
+   ],log:['Элементаль Звука поглощает атаку']
+  }}:{...fixture,events:[{id:'e1',title:'Автобой завершён',battle:'b1'}]}
+ }));
+ await render();await click('Донесения');await click('Отчёт о бое');
+ const dialog=document.querySelector('[role="dialog"]');
+ expect(dialog.textContent).toContain('Набег на поселение · П001');
+ expect(dialog.textContent).toContain('Победили защитники.');
+ expect(dialog.textContent).toContain('64,5% у атакующих и 92% у защитников');
+ expect(dialog.querySelector('.frontier-battle-composition section').textContent).toContain('Эхо-ворон × 3');
+ expect(dialog.textContent).toContain('Гарнизон поселения · Тестовая гильдия');
+ expect(dialog.textContent).toContain('Элементаль Звука × 2');
+});
+
 
 test('battle recruitment essence is distinct from supplies, shows reserve and own coalition share',async()=>{
  api.get.mockImplementation(path=>Promise.resolve({data:path.includes('/battles/')?

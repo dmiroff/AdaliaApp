@@ -33,3 +33,16 @@
 .frontier-army-history { margin: .85rem 0; }
 .frontier-map-order { display: grid; justify-items: start; gap: .2rem; margin-bottom: .65rem; }
 .frontier-map-order .btn-link { padding: 0; color: #573718; text-align: left; }
+.frontier-battle-composition {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+.frontier-battle-composition section {
+  border: 1px solid #b8a075;
+  border-radius: 8px;
+  padding: .8rem;
+}
+.frontier-battle-composition ul { margin-top: .25rem; padding-left: 1.25rem; }
+.frontier-battle-composition p { margin-bottom: .35rem; }

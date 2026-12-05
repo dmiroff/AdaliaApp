@@ -1,7 +1,8 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Alert, Button, Form, Modal} from 'react-bootstrap';
+import {Alert, Button, Form} from 'react-bootstrap';
 import api from '../../http/apiClient';
 import FrontierCommand from './FrontierCommand';
+import FrontierBattleReport from './FrontierBattleReport';
 import FrontierMap from './FrontierMap';
 import {FrontierSectorPanel} from './FrontierSectorActions';
 import elements from './elements.json';
@@ -211,12 +212,6 @@ export default function FrontierPolygon() {
         </div>
       </>}
     </>}
-    <Modal show={!!report} onHide={() => setReport(null)} size="lg">
-      <Modal.Header closeButton><Modal.Title>Автобой {report?.sector}</Modal.Title></Modal.Header>
-      <Modal.Body>{report?.result ? <>
-        <p>{report.result.winner ? `Победила сторона ${report.result.winner}.` : 'Ничья.'} Раундов {report.result.rounds}.</p>
-        {report.result.log?.map((row, i) => <p key={i}>{row}</p>)}
-      </> : <p>Бой ещё рассчитывается.</p>}</Modal.Body>
-    </Modal>
+    <FrontierBattleReport report={report} onHide={() => setReport(null)}/>
   </section>;
 }

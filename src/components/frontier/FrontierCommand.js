@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useState,useId,useRef,createContext,useContext} from 'react';
 import {Alert,Button,Form,Modal} from 'react-bootstrap';
 import api from '../../http/apiClient';
+import FrontierBattleReport from './FrontierBattleReport';
 import FrontierMap from './FrontierMap';
 import FrontierEconomy from './FrontierEconomy';
 import FrontierSectorActions,{marchActions as actions} from './FrontierSectorActions';
@@ -297,6 +298,6 @@ export default function FrontierCommand({polygon=null}){
   </div>}
   <Modal className="frontier-operation-modal" backdropClassName="frontier-operation-backdrop" centered show={!!pending} onHide={cancel} backdrop="static"><Modal.Header closeButton={!busy&&!pending?.uncertain}><Modal.Title>{pending?.title}</Modal.Title></Modal.Header><Modal.Body><p>{pending?.details}</p>{pending?.uncertain&&<Alert variant="warning">Результат запроса пока неизвестен. Повторите подтверждение: номер приказа сохранён и повторное списание исключено.</Alert>}{error&&<Alert variant="danger">{error}</Alert>}</Modal.Body><Modal.Footer><Button disabled={busy||pending?.uncertain} onClick={cancel}>Отмена</Button><Button disabled={busy||!data?.available} onClick={send}>{busy?'Отправка…':'Подтвердить приказ'}</Button></Modal.Footer></Modal>
   <Modal className="frontier-operation-modal" backdropClassName="frontier-operation-backdrop" centered show={testConfirm} onHide={()=>!testRunning&&setTestConfirm(false)} backdrop="static"><Modal.Header closeButton={!testRunning}><Modal.Title>Проверить приказы зеркала</Modal.Title></Modal.Header><Modal.Body><p>Сервер создаст две временные гильдии и прогонит реальные обработчики. После проверки транзакция полностью откатывается. Персонаж и его ресурсы сохранятся.</p>{testError&&<Alert variant="danger">{testError}</Alert>}</Modal.Body><Modal.Footer><Button disabled={testRunning} onClick={()=>setTestConfirm(false)}>Отмена</Button><Button disabled={testRunning} onClick={runTest}>{testRunning?'Проверяем…':'Запустить проверку'}</Button></Modal.Footer></Modal>
-  <Modal className="frontier-operation-modal" backdropClassName="frontier-operation-backdrop" show={!!report} onHide={()=>setReport(null)} size="lg"><Modal.Header closeButton><Modal.Title>Автобой {report?.sector}</Modal.Title></Modal.Header><Modal.Body>{report?.result?<><p>{report.status==='cancelled'||report.result.winner===null?'Бой отменён.':`Победитель: ${report.result.winner===1?'атакующие':report.result.winner===2?'защитники':'ничья'}. Раундов: ${report.result.rounds}.`}</p>{report.result.recruitment_rewards?.[String(data.guild_id)]>0&&<p>Эссенция найма вашей гильдии: +{n(report.result.recruitment_rewards[String(data.guild_id)]/1e6)}</p>}<pre className="frontier-fight-log">{report.result.log?.join('\n')}</pre></>:<p>Бой рассчитывается.</p>}</Modal.Body></Modal>
+  <FrontierBattleReport report={report} guildId={data?.guild_id} onHide={()=>setReport(null)}/>
  </section></ResourceNames.Provider>;
 }
