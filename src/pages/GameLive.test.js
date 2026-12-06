@@ -14,6 +14,79 @@ beforeEach(()=>{
 });
 afterEach(async()=>{await act(async()=>root.unmount());container.remove();localStorage.clear();});
 
+test('polls slowly at rest, checks promptly after a command, and slows down after the reply', async () => {
+    jest.useFakeTimers();
+    const cryptoDescriptor = Object.getOwnPropertyDescriptor(window, 'crypto');
+    Object.defineProperty(window, 'crypto', {configurable:true, value:{
+        randomUUID: () => '11111111-2222-4333-8444-555555555555',
+    }});
+    const snapshot = (revision, pending = null) => ({data: {
+        revision,
+        messages: [{id:revision, role:'bot', text:`Сводка ${revision}`, time:Date.now()}],
+        player: {name:'Тестер', current_health:100, max_health:100},
+        pending_command: pending,
+    }});
+    api.get.mockResolvedValue(snapshot('1'));
+    api.post.mockResolvedValue({status:202});
+    const advance = async milliseconds => act(async () => jest.advanceTimersByTime(milliseconds));
+    try {
+        await act(async () => root.render(<MemoryRouter><GameLive /></MemoryRouter>));
+        await advance(4999);
+        expect(api.get).toHaveBeenCalledTimes(1);
+        await advance(1);
+        expect(api.get).toHaveBeenCalledTimes(2);
+
+        api.get.mockResolvedValue(snapshot('1', {request_id:'command', status:'running'}));
+        const command = [...container.querySelectorAll('button')].find(button =>
+            button.textContent === 'Где я');
+        await act(async () => command.click());
+        expect(api.get).toHaveBeenCalledTimes(3);
+
+        api.get.mockResolvedValue(snapshot('2'));
+        await advance(999);
+        expect(api.get).toHaveBeenCalledTimes(3);
+        await advance(1);
+        expect(api.get).toHaveBeenCalledTimes(4);
+        expect(container.querySelector('.game-current-text').textContent).toBe('Сводка 2');
+        await advance(4999);
+        expect(api.get).toHaveBeenCalledTimes(4);
+        await advance(1);
+        expect(api.get).toHaveBeenCalledTimes(5);
+    } finally {
+        if (cryptoDescriptor) Object.defineProperty(window, 'crypto', cryptoDescriptor);
+        else delete window.crypto;
+        jest.useRealTimers();
+    }
+});
+
+test('returning to a hidden tab refreshes immediately with a single history request in flight', async () => {
+    jest.useFakeTimers();
+    const visibility = jest.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const response = {data:{messages:[], pending_command:null}};
+    let finishRefresh;
+    api.post.mockResolvedValue({status:204});
+    api.get.mockImplementationOnce(() => new Promise(resolve => {finishRefresh = resolve;}));
+    api.get.mockResolvedValue(response);
+    try {
+        await act(async () => root.render(<MemoryRouter><GameLive /></MemoryRouter>));
+        visibility.mockReturnValue(false);
+        await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+        expect(api.get).toHaveBeenCalledTimes(1);
+        await act(async () => finishRefresh(response));
+        expect(api.get).toHaveBeenCalledTimes(2);
+
+        visibility.mockReturnValue(true);
+        await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+        await act(async () => jest.advanceTimersByTime(19999));
+        expect(api.get).toHaveBeenCalledTimes(2);
+        await act(async () => jest.advanceTimersByTime(1));
+        expect(api.get).toHaveBeenCalledTimes(3);
+    } finally {
+        visibility.mockRestore();
+        jest.useRealTimers();
+    }
+});
+
 test.each([true, false])('one refresh action and a quest link when the bot keyboard includes refresh: %s', async nativeRefresh => {
     const label = nativeRefresh ? 'Где я' : 'Отдыхать';
     const keyboard = {buttons: [[{action: {type: 'text', label}}]]};

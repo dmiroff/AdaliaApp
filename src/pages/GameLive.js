@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import api from '../http/apiClient';
 import GameDraftKeyboard from '../components/GameDraftKeyboard';
@@ -15,6 +15,10 @@ const freshId=()=>{
   return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
 };
 const startupKeyboard=normalizeKeyboard({buttons:[[{action:{type:'text',label:'Где я'}},{action:{type:'text',label:'Персонаж'}}]]});
+const IDLE_POLL_MS = 5000;
+const REPLY_POLL_MS = 1000;
+const REPLY_WINDOW_MS = 6000;
+const HIDDEN_POLL_MS = 20000;
 
 function messageText(message, start = 0) {
   const text = message?.text || '';
@@ -73,7 +77,7 @@ export default function GameLive({showCharacterLinks = false}){
   const accessToken=localStorage.getItem('access_token');
   const authenticated=Boolean(accessToken);
   const snapshot = useRef(null), requestNumber = useRef(0), lastApplied = useRef(0);
-  const applySnapshot = (response, number) => {
+  const applySnapshot = useCallback((response, number) => {
     if (number < lastApplied.current) return;
     lastApplied.current = number;
     const merged = mergeGameSnapshot(snapshot.current, response);
@@ -82,13 +86,13 @@ export default function GameLive({showCharacterLinks = false}){
     setPending(merged.pending_command);
     setError('');
     setLoading(false);
-  };
-  const refresh = async signal => {
+  }, []);
+  const refresh = useCallback(async signal => {
     const number = ++requestNumber.current;
     const cursor = snapshot.current?.cursor;
     const response = await api.get('/game/messages', {signal, ...(cursor && {params: {cursor}})});
     if (!signal.aborted) applySnapshot(response.data, number);
-  };
+  }, [applySnapshot]);
   useEffect(()=>{
     snapshot.current=null;
     lastApplied.current=++requestNumber.current;
@@ -101,10 +105,27 @@ export default function GameLive({showCharacterLinks = false}){
     setCommandError('');
     setLoading(authenticated);
     if(!authenticated){session.current=null;return;}
-    const controller=new AbortController();let timer;
-    session.current=controller;
+    const controller=new AbortController();
+    let timer, waitingForReply;
+    let polling = false, refreshQueued = false;
     let nextRegistration = 0;
+    const schedule = () => {
+      clearTimeout(timer);
+      const current = snapshot.current;
+      const waiting = waitingForReply && Date.now() < waitingForReply.until &&
+        (current?.pending_command?.status === 'running' || (current?.revision ?? '0') === waitingForReply.revision);
+      if (!waiting) waitingForReply = null;
+      const delay = document.hidden ? HIDDEN_POLL_MS : waiting ? REPLY_POLL_MS : IDLE_POLL_MS;
+      timer = setTimeout(poll, delay);
+    };
     const poll=async()=>{
+      clearTimeout(timer);
+      if (controller.signal.aborted) return;
+      if (polling) {
+        refreshQueued = true;
+        return;
+      }
+      polling = true;
       if (Date.now() >= nextRegistration) {
         nextRegistration = Date.now() + 5 * 60 * 1000;
         Promise.resolve(api.post('/game/session', null, {signal: controller.signal}))
@@ -115,21 +136,45 @@ export default function GameLive({showCharacterLinks = false}){
         setLoading(false);
         setError(e.response?.status===404?'Игровой чат ещё не включён на сервере.':e.response?.status===401?'Войдите в приложение заново по ссылке из бота.':'Не удалось получить сообщения. Повторим подключение автоматически.');
       }}
-      if(!controller.signal.aborted)timer=setTimeout(poll,2500);
+      polling = false;
+      if (controller.signal.aborted) return;
+      const refreshAgain = refreshQueued && !document.hidden;
+      refreshQueued = false;
+      if (refreshAgain) void poll();
+      else schedule();
     };
-    poll();return()=>{controller.abort();clearTimeout(timer);};
-  },[accessToken,authenticated]); // One polling loop per authenticated session.
+    session.current = {
+      signal: controller.signal,
+      refreshAfterCommand(revision) {
+        waitingForReply = {revision, until: Date.now() + REPLY_WINDOW_MS};
+        void poll();
+      },
+    };
+    const onVisibilityChange = () => {
+      if (!document.hidden) void poll();
+      else if (!polling) schedule();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    void poll();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  },[accessToken,authenticated,refresh]); // One polling loop per authenticated session.
   const scrollBottom=()=>{if(log.current&&keepBottom.current)log.current.scrollTop=log.current.scrollHeight;};
   useEffect(scrollBottom,[data]);
   const deliver=async(body)=>{
-    const signal=session.current?.signal;
+    const channel=session.current;
+    const signal=channel?.signal;
     if(!signal||signal.aborted||sending.current)return;
+    const revision=snapshot.current?.revision ?? '0';
     sending.current=true;setCommandError('');setPending({request_id:body.request_id,status:'running'});keepBottom.current=true;
     try{
       await api.post('/game/commands',body,{timeout:20000,signal});
       if(signal.aborted)return;
       setRetry(null);setText('');
-      await refresh(signal);
+      channel.refreshAfterCommand(revision);
     }catch(e){
       if(signal.aborted)return;
       if(e.response&&[400,401,403,409,422].includes(e.response.status)){
