@@ -10,16 +10,26 @@ import {isFrontierObservationHost} from './observation';
 import './FrontierMap.css';
 import './FrontierWorkspace.css';
 
-const HOME={x:210,y:0,w:1460,h:1341};
 const NEUTRAL='#808080';
 const mapStatus = {idle:'На стоянке', march:'В походе', garrison:'Гарнизон', battle:'В бою',
   moving:'В пути', held:'Остановлен', isolated:'Отрезан', convoy:'Сопровождает караван'};
 export const ownerColour=(owner,strategy)=>owner===null||owner===undefined?NEUTRAL:strategy?.guild_colours?.[owner]||strategy?.guilds?.find(g=>g.id===owner)?.colour||(owner===strategy?.guild_id?strategy.guild_colour:null)||`hsl(${(Number(owner)*137.508+20)%360} 65% 48%)`;
-const boundsFor=points=>{
+const boundsFor=(points, map)=>{
   const xs=points.map(([x])=>x), ys=points.map(([,y])=>y);
   const x1=Math.min(...xs), x2=Math.max(...xs), y1=Math.min(...ys), y2=Math.max(...ys);
-  const width=Math.max(270,x2-x1+100,y2-y1+100);
-  return {x:(x1+x2-width)/2,y:(y1+y2-width)/2,w:width,h:width};
+  const aspect=map.w/map.h;
+  const width=Math.min(map.w,Math.max(270,x2-x1+100,(y2-y1+100)*aspect));
+  const height=width/aspect;
+  return {x:(x1+x2-width)/2,y:(y1+y2-height)/2,w:width,h:height};
+};
+const zoomFrom=(view,map,factor,center)=>{
+  const w=Math.min(map.w,Math.max(220,view.w*factor));
+  const ratio=w/view.w;
+  return {
+    x:center.x+(view.x-center.x)*ratio,
+    y:center.y+(view.y-center.y)*ratio,
+    w,h:map.h*(w/map.w)
+  };
 };
 const routeHitPath=points=>points.slice(1).map(([x,y],index)=>{
   const [a,b]=points[index];
@@ -39,17 +49,26 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
   useEffect(()=>{if(!polygon&&suppliedStrategy===undefined&&isFrontierObservationHost())refreshStrategy().catch(()=>{});},[polygon,suppliedStrategy,refreshStrategy]);
   const [grid,setGrid]=useState(null),[state,setState]=useState(null),[error,setError]=useState('');
   const [selected,setSelected]=useState(null),[confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
-  const [view,setView]=useState(HOME),[labels,setLabels]=useState(false);
+  const [view,setView]=useState(null),[labels,setLabels]=useState(false);
   const [ownership,setOwnership]=useState(true),[showRoutes,setShowRoutes]=useState(true);
   const [operationKey,setOperationKey]=useState(''),[sectorQuery,setSectorQuery]=useState('');
-  const svg=useRef(null),pointers=useRef(new Map()),gesture=useRef(null),viewRef=useRef(HOME);
+  const svg=useRef(null),pointers=useRef(new Map()),gesture=useRef(null),viewRef=useRef(null);
   const initialArmy=useRef(focusArmy),sectorSearch=useRef(null);
   const canSelect=!!onSector&&!state?.can_place;
   const showOperations=tactical&&!!strategy&&!state?.can_place;
   const operations=useMemo(()=>showOperations?mapOperations(strategy):[],[showOperations,strategy]);
   const operation=operations.find(item=>item.key===operationKey);
   const panelOpen=Boolean(operation||(canSelect&&activeSector&&renderSector));
-  const updateView=useCallback(v=>{viewRef.current=v;setView(v);},[]);
+  const overview=useMemo(()=>grid&&{x:0,y:0,w:grid.width,h:grid.height},[grid]);
+  const updateView=useCallback(v=>{
+    const next=v&&{
+      ...v,
+      x:Math.max(0,Math.min(v.x,overview.w-v.w)),
+      y:Math.max(0,Math.min(v.y,overview.h-v.h))
+    };
+    viewRef.current=next;
+    setView(next);
+  },[overview]);
   const positions=useMemo(()=>{
     const points=new Map((grid?.sectors||[]).map(sector=>[sector.id,sector.label]));
     for(const base of strategy?.bases||[])points.set(`base:${base.guild_id}`,[base.x,base.y]);
@@ -58,8 +77,8 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
   const fitOperation=useCallback(item=>{
     const route=item.route;
     const path=(route?.path?.slice(route.step)||[item.at]).map(id=>positions.get(id)).filter(Boolean);
-    if(path.length)updateView(boundsFor(path));
-  },[positions,updateView]);
+    if(path.length)updateView(boundsFor(path,overview));
+  },[positions,overview,updateView]);
   const inspectOperation=useCallback((item,fit=false)=>{
     setOperationKey(item.key);
     if(item.route)setShowRoutes(true);
@@ -103,10 +122,10 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     const q=p.matrixTransform(svg.current.getScreenCTM().inverse());return {x:q.x,y:q.y};
   },[]);
   const zoom=useCallback((factor,center)=>{
-    const old=viewRef.current, w=Math.max(220,Math.min(2560,old.w*factor)),ratio=w/old.w;
+    const old=viewRef.current||overview;
     const c=center || {x:old.x+old.w/2,y:old.y+old.h/2};
-    updateView({x:c.x+(old.x-c.x)*ratio,y:c.y+(old.y-c.y)*ratio,w,h:old.h*ratio});
-  },[updateView]);
+    updateView(zoomFrom(old,overview,factor,c));
+  },[overview,updateView]);
   useEffect(()=>{
     const el=svg.current;if(!el)return;
     const wheel=e=>{
@@ -122,7 +141,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     e.currentTarget.setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const values=[...pointers.current.values()];
-    gesture.current={view:{...viewRef.current},start:{x:e.clientX,y:e.clientY},moved:values.length>1,
+    gesture.current={view:viewRef.current||overview,start:{x:e.clientX,y:e.clientY},moved:values.length>1,
       army:e.target.closest('[data-frontier-army]')?.getAttribute('data-frontier-army'),
       operation:e.target.closest('[data-frontier-operation]')?.getAttribute('data-frontier-operation'),
       span:values.length===2 ? Math.hypot(values[0].x-values[1].x,values[0].y-values[1].y):null,
@@ -134,8 +153,8 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     const values=[...pointers.current.values()],g=gesture.current;
     if(values.length===2 && g.span){
       const ratio=g.span/Math.max(1,Math.hypot(values[0].x-values[1].x,values[0].y-values[1].y));
-      const w=Math.max(220,Math.min(2560,g.view.w*ratio)),r=w/g.view.w,c=g.center;
-      updateView({x:c.x+(g.view.x-c.x)*r,y:c.y+(g.view.y-c.y)*r,w,h:g.view.h*r});g.moved=true;
+      updateView(zoomFrom(g.view,overview,ratio,g.center));
+      g.moved=true;
     } else if(values.length===1 && !g.span){
       const dx=e.clientX-g.start.x,dy=e.clientY-g.start.y;
       if(Math.hypot(dx,dy)<6 && !g.moved)return;
@@ -181,6 +200,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     finally{setBusy(false);}
   };
   if(!grid)return error ? <Alert variant="danger">{error}</Alert> : <Spinner role="status" animation="border"/>;
+  const frame=view||overview;
   const intel=new Map((strategy?.sectors||[]).map(s=>[s.id,s]));
   const routes=[
     ...(strategy?.orders||[]).filter(order=>order.path?.length>1),
@@ -197,7 +217,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
   const sectorPanel=!operation&&canSelect&&renderSector?.(grid.adjacency?.[activeSector]||[]);
   const centerOn=id=>{
     const coords=positions.get(id);
-    if(coords)updateView(boundsFor([coords]));
+    if(coords)updateView(boundsFor([coords],overview));
   };
   const chooseSector=id=>{
     setOperationKey('');
@@ -213,15 +233,15 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     if(!route)return;
     setShowRoutes(true);
     const path=route.path.slice(route.step).map(id=>positions.get(id)).filter(Boolean);
-    if(path.length)updateView(boundsFor(path));
+    if(path.length)updateView(boundsFor(path,overview));
   };
   const ToolButton=tactical?'button':Button;
   const tools=<div className="frontier-tools" aria-label="Масштаб карты">
       <ToolButton type="button" onClick={()=>zoom(.7)} aria-label="Приблизить карту">＋</ToolButton>
       <ToolButton type="button" onClick={()=>zoom(1.4)} aria-label="Отдалить карту">−</ToolButton>
-      <ToolButton type="button" onClick={()=>updateView(HOME)}>Вся область</ToolButton>
+      <ToolButton type="button" onClick={()=>updateView(null)}>Вся область</ToolButton>
       {!tactical&&strategy&&!polygon&&<Button onClick={()=>refreshStrategy().catch(e=>setError(e.response?.data?.detail||'Не удалось обновить владения.'))}>Обновить владения</Button>}
-      {personalBase && <ToolButton type="button" onClick={()=>updateView(boundsFor([[personalBase.x,personalBase.y]]))}>К поселению</ToolButton>}
+      {personalBase && <ToolButton type="button" onClick={()=>updateView(boundsFor([[personalBase.x,personalBase.y]],overview))}>К поселению</ToolButton>}
       {routes.length>0&&<ToolButton type="button" onClick={focusRoute}>К маршруту</ToolButton>}
       {!tactical&&<label><input type="checkbox" checked={labels} onChange={e=>setLabels(e.target.checked)}/> Номера секторов</label>}
   </div>;
@@ -288,7 +308,8 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     </details>}
     <div className={tactical?`frontier-tactical-layout${showOperations||sectorPanel?' frontier-tactical-layout--sidebar':''}`:sectorPanel?'frontier-map-layout frontier-map-layout--actions':'frontier-map-layout'}>
     <div className={tactical?'frontier-map-viewport':undefined}>
-    <svg ref={svg} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} className="frontier-map-canvas" role={onArmy||showOperations?'group':'img'} aria-label="Секторы Диких Земель"
+    <svg ref={svg} viewBox={`${frame.x} ${frame.y} ${frame.w} ${frame.h}`} preserveAspectRatio="xMidYMid meet"
+      style={{aspectRatio:`${grid.width} / ${grid.height}`}} className="frontier-map-canvas" role={onArmy||showOperations?'group':'img'} aria-label="Секторы Диких Земель"
       data-frontier-selectable={canSelect?'true':undefined}
       onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}>
       <image href={`${process.env.PUBLIC_URL || ''}/maps/westlands-base.jpg`} width={grid.width} height={grid.height}/>

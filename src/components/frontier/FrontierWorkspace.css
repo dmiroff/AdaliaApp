@@ -284,26 +284,17 @@
   background: var(--frontier-bg);
 }
 .frontier-tactical-layout--sidebar { grid-template-columns: minmax(0, 1fr) clamp(17rem, 26vw, 22rem); }
-.frontier-map-viewport { position: relative; min-width: 0; }
+.frontier-map-viewport { min-width: 0; }
 .frontier-workspace .frontier-tactical-map .frontier-map-canvas {
-  height: clamp(26rem, 67vh, 47rem);
-  max-height: none;
   border: 0;
-  border-radius: 0 0 0 .85rem;
+  border-radius: 0;
   background: #344b54;
 }
 .frontier-map-viewport > .frontier-tools {
-  position: absolute;
-  left: .65rem;
-  bottom: .65rem;
-  max-width: calc(100% - 1.3rem);
   margin: 0;
-  padding: .3rem;
-  gap: .22rem;
-  border: 1px solid #698388;
-  border-radius: .7rem;
-  background: #122734f2;
-  box-shadow: 0 .35rem 1.1rem #12252266;
+  padding: .45rem .6rem;
+  gap: .3rem;
+  border-top: 1px solid var(--frontier-border);
 }
 .frontier-map-viewport > .frontier-tools button {
   padding: .28rem .58rem;
@@ -532,9 +523,6 @@
   .frontier-tactical-layout--sidebar { grid-template-columns: minmax(0, 1fr); }
   .frontier-tactical-sidebar { max-height: none; border-left: 0; border-top: 1px solid var(--frontier-border); }
   .frontier-workspace .frontier-tactical-map .frontier-map-canvas {
-    height: clamp(20rem, 57dvh, 32rem);
-    min-height: 0;
-    border-radius: 0;
     scroll-margin-top: 4.5rem;
   }
   .frontier-tactical-map .frontier-sector-panel {
@@ -563,6 +551,5 @@
   .frontier-map-popover-body { left: 0; right: auto; }
   .frontier-map-controls .frontier-map-popover:last-child .frontier-map-popover-body { left: auto; right: 0; }
   .frontier-map-controls .frontier-map-popover:only-child .frontier-map-popover-body { left: 0; right: auto; }
-  .frontier-map-viewport > .frontier-tools { bottom: .4rem; left: .4rem; }
   .frontier-map-viewport > .frontier-tools button { padding-inline: .4rem; }
 }

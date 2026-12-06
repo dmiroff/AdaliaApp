@@ -28,6 +28,31 @@ beforeEach(()=>{
 afterEach(async()=>{await act(async()=>root.unmount());container.remove();});
 const render=async()=>act(async()=>root.render(<FrontierMap/>));
 
+test.each([false,true])('full map framing and zoom stay within the artwork (tactical %s)',async tactical=>{
+ await act(async()=>root.render(<FrontierMap tactical={tactical} polygon/>));
+ const svg=container.querySelector('.frontier-map-canvas');
+ const viewBox=()=>svg.getAttribute('viewBox').split(' ').map(Number);
+ const fullBounds=[0,0,grid.width,grid.height];
+ expect(viewBox()).toEqual(fullBounds);
+
+ await act(async()=>Simulate.click(container.querySelector('[aria-label="Приблизить карту"]')));
+ const [, , width, height]=viewBox();
+ expect(width).toBeLessThan(grid.width);
+ expect(width/height).toBeCloseTo(grid.width/grid.height);
+
+ const start={pointerId:1,button:0,clientX:100,clientY:100};
+ const end={...start,clientX:-grid.width,clientY:grid.height};
+ await act(async()=>{
+  Simulate.pointerDown(svg,start);
+  Simulate.pointerMove(svg,end);
+  Simulate.pointerUp(svg,end);
+ });
+ expect(viewBox()).toEqual([grid.width-width,0,width,height]);
+
+ await click('Вся область');
+ expect(viewBox()).toEqual(fullBounds);
+});
+
 test('snapping stays within the allowed biome',()=>{
  expect(nearestBoundary(grid,'Wild_lands_forest',point).boundary_id).toBe(boundary.id);
  expect(nearestBoundary(grid,'Wild_lands_mountains',point).boundary_id).not.toBe(boundary.id);
