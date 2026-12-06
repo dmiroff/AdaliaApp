@@ -172,6 +172,22 @@ test('plant and fish names from the server reach cargo, trade and commodity choi
  expect(options.sort()).toEqual(['1133','148','food'].sort());
 });
 
+test('ordering a purchase uses its own quantities and resources after editing trade and resupply', async () => {
+ api.get.mockResolvedValue({data:{...fixture, resource_names:{116:'Песчаник'}, tradable_resources:['116','food','essence']}});
+ await render();await click('Поставки и торговля');
+ const control = label=>[...container.querySelectorAll('label')].find(l=>l.firstChild.textContent===label).control;
+ for(const [label,value] of [['Покупка','essence'],['Купить единиц','10'],['Единиц обеспечения','2'],['Товар','116'],['Товар, единиц','3']]){
+  await act(async()=>Simulate.change(control(label),{target:{value}}));
+ }
+ expect(['Покупка','Купить единиц','Отправить','Единиц обеспечения','Товар','Товар, единиц'].map(label=>control(label).value))
+  .toEqual(['essence','10','food','2','116','3']);
+ await click('Заказать поставку');
+ await click('Подтвердить приказ');
+ expect(api.post).toHaveBeenLastCalledWith('/frontier-strategy/order', expect.objectContaining({
+  kind:'buy',args:{resource:'essence',amount:10,escort:''},
+ }));
+});
+
 test('a cancelled battle is displayed as cancelled rather than a draw',async()=>{
  api.get.mockImplementation(path=>Promise.resolve({data:path.includes('/battles/')?{status:'cancelled',sector:'Л050',result:{winner:null,rounds:0,log:['Резерв возвращён']}}:{...fixture,events:[{id:'e1',title:'Бой отменён',battle:'b1'}]}}));
  await render();await click('Донесения');await click('Отчёт о бое');

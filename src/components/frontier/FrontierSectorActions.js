@@ -41,8 +41,8 @@ export function FrontierSectorPanel({sector, brief, onClose, children}){
         <h3 id={id}>{sector}</h3>
         <p>{brief}</p>
       </div>
-      <Button variant="link" className="frontier-sector-close" aria-label="Закрыть карточку сектора"
-        onClick={onClose}>×</Button>
+      <button type="button" className="frontier-sector-close" aria-label="Закрыть карточку сектора"
+        onClick={onClose}>×</button>
     </header>
     <div className="frontier-sector-body" aria-labelledby={id}>{children}</div>
   </aside>;

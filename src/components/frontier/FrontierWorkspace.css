@@ -14,14 +14,14 @@
   background: #162833;
 }
 .frontier-region-tabs button {
-  min-height: 40px;
+  min-height: 44px;
   padding: .35rem .7rem;
   border: 0;
   border-radius: .55rem;
   background: transparent;
   color: #e8e1cf;
   box-shadow: none;
-  font: 600 .85rem/1.2 system-ui, sans-serif;
+  font: 650 .9375rem/1.25 system-ui, sans-serif;
 }
 .frontier-region-tabs button[aria-pressed=true],
 .frontier-region-tabs button:hover {
@@ -39,7 +39,70 @@
   border-radius: 1.1rem;
   background: #f7ecd8;
 }
+.frontier-workspace, .frontier-operation-modal {
+  --frontier-action-bg: #ebcb89;
+  --frontier-action-ink: #322515;
+  --frontier-action-border: #8f6c37;
+  --frontier-action-hover: #f5dcaa;
+  --frontier-secondary-bg: #fbf1d9;
+  --frontier-secondary-ink: #493725;
+  --frontier-secondary-border: #9c8057;
+  --frontier-secondary-hover: #e8d7b4;
+  --frontier-disabled-bg: #e6decb;
+  --frontier-disabled-ink: #5d5547;
+  --frontier-disabled-border: #ad9f85;
+  --frontier-focus: #236078;
+}
+/* The site's Bootstrap button overrides use !important, including inherited text colour. */
+:is(.frontier-workspace, .frontier-operation-modal) .btn {
+  min-height: 44px;
+  max-width: 100%;
+  font: 650 .9375rem/1.3 system-ui, sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-shadow: none;
+  background: var(--frontier-button-bg, var(--frontier-action-bg)) !important;
+  border-color: var(--frontier-button-border, var(--frontier-action-border)) !important;
+  color: var(--frontier-button-ink, var(--frontier-action-ink)) !important;
+}
+:is(.frontier-workspace, .frontier-operation-modal) :is(.btn-secondary, .btn-outline-secondary) {
+  --frontier-button-bg: var(--frontier-secondary-bg);
+  --frontier-button-ink: var(--frontier-secondary-ink);
+  --frontier-button-border: var(--frontier-secondary-border);
+  --frontier-button-hover: var(--frontier-secondary-hover);
+}
+:is(.frontier-workspace, .frontier-operation-modal) .btn-danger {
+  --frontier-button-bg: #882f29;
+  --frontier-button-ink: #fff4e8;
+  --frontier-button-border: #6a271f;
+  --frontier-button-hover: #74251f;
+}
+:is(.frontier-workspace, .frontier-operation-modal) .btn-link {
+  --frontier-button-bg: transparent;
+  --frontier-button-ink: var(--frontier-secondary-ink);
+  --frontier-button-border: transparent;
+  --frontier-button-hover: var(--frontier-secondary-hover);
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+:is(.frontier-workspace, .frontier-operation-modal) .btn:not(:disabled):hover {
+  background: var(--frontier-button-hover, var(--frontier-action-hover)) !important;
+  border-color: var(--frontier-button-border, var(--frontier-action-border)) !important;
+  color: var(--frontier-button-ink, var(--frontier-action-ink)) !important;
+  transform: none;
+}
+:is(.frontier-workspace, .frontier-operation-modal) .btn:disabled {
+  background: var(--frontier-disabled-bg) !important;
+  border-color: var(--frontier-disabled-border) !important;
+  color: var(--frontier-disabled-ink) !important;
+  opacity: 1;
+}
+:is(.frontier-workspace, .frontier-operation-modal) :is(button, summary, select, input):focus-visible {
+  outline: 2px solid var(--frontier-focus);
+  outline-offset: 2px;
+}
 .frontier-command.frontier-workspace--map {
+  --frontier-focus: #ffd88a;
   padding: clamp(.55rem, 1.4vw, 1rem);
   border-color: #50636a;
   background: var(--frontier-bg);
@@ -53,14 +116,14 @@
   line-height: 1.18;
 }
 .frontier-workspace-refresh, .frontier-workspace .frontier-command-tabs button {
-  min-height: 42px;
+  min-height: 44px;
   padding: .3rem .66rem;
   border: 1px solid #aa956d;
   border-radius: .55rem;
   background: #f7edd1;
   color: #382b17;
   cursor: pointer;
-  font: 600 .85rem/1.2 system-ui, sans-serif;
+  font: 650 .9375rem/1.25 system-ui, sans-serif;
 }
 .frontier-workspace--map > .frontier-command-heading .frontier-workspace-refresh,
 .frontier-workspace--map .frontier-command-tabs button {
@@ -71,18 +134,15 @@
   font-family: system-ui, sans-serif;
 }
 .frontier-workspace .frontier-command-tabs {
-  flex-wrap: nowrap;
-  overflow: auto;
   align-items: stretch;
   gap: .35rem;
   margin: .4rem 0 .85rem;
   padding: .17rem;
-  scrollbar-width: thin;
 }
 .frontier-workspace .frontier-command-tabs button {
-  flex: 0 0 auto;
-  min-height: 42px;
-  white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .frontier-workspace .frontier-command-tabs button[aria-pressed=true],
 .frontier-workspace .frontier-command-tabs button:hover {
@@ -100,7 +160,11 @@
 .frontier-workspace--map .frontier-workspace-totals,
 .frontier-workspace--map .frontier-note { color: var(--frontier-muted); }
 .frontier-workspace--map .frontier-workspace-totals strong { color: var(--frontier-ink); margin-left: .2rem; }
-.frontier-workspace-refresh:disabled { opacity: .65; cursor: default; }
+.frontier-workspace--map > .frontier-command-card {
+  --frontier-focus: #236078;
+  color: #352818;
+}
+.frontier-workspace-refresh:disabled { cursor: default; }
 
 .frontier-workspace .frontier-tactical-map {
   padding: 0;
@@ -114,6 +178,14 @@
   --frontier-panel: #1d3440;
   --frontier-border: #415b66;
   --frontier-accent: #f0cd89;
+  --frontier-secondary-bg: #274451;
+  --frontier-secondary-ink: #f1f5f2;
+  --frontier-secondary-border: #7999a5;
+  --frontier-secondary-hover: #365764;
+  --frontier-disabled-bg: #344852;
+  --frontier-disabled-ink: #c9d6d9;
+  --frontier-disabled-border: #68828c;
+  --frontier-focus: #ffd88a;
 }
 .frontier-tactical-map .frontier-map-toolbar {
   display: flex;
@@ -134,12 +206,13 @@
   display: flex;
   align-items: center;
   gap: .45rem;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 .65rem;
   border: 1px solid #506b77;
   border-radius: .55rem;
   color: var(--frontier-ink);
-  font-size: .83rem;
+  font-size: .9375rem;
+  font-weight: 600;
   cursor: pointer;
   list-style: none;
 }
@@ -197,7 +270,7 @@
   text-align: left;
 }
 .frontier-sector-results button:hover { background: #29424e; }
-.frontier-sector-results span { color: var(--frontier-muted); font-size: .78rem; }
+.frontier-sector-results span { color: var(--frontier-muted); font-size: .875rem; }
 :where(.frontier-tactical-map, .frontier-region-tabs) :is(button,input,summary,[role=button]):focus-visible {
   outline: 2px solid #ffd88a;
   outline-offset: 2px;
@@ -238,7 +311,7 @@
   border-radius: .45rem;
   background: #1d3542;
   color: #f3eddf;
-  font: 600 .78rem/1.15 system-ui, sans-serif;
+  font: 650 .9375rem/1.2 system-ui, sans-serif;
   box-shadow: none;
 }
 .frontier-map-viewport > .frontier-tools button:is(:hover, :focus-visible) { background: #ebcf96; color: #162a36; }
@@ -263,14 +336,14 @@
 .frontier-operation-filters { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .55rem; }
 .frontier-operation-filters button,
 .frontier-preview-actions button {
-  min-height: 38px;
+  min-height: 44px;
   padding: .25rem .52rem;
   border: 1px solid var(--frontier-border);
   border-radius: .48rem;
   background: #213944;
   color: var(--frontier-ink);
   cursor: pointer;
-  font: 600 .77rem/1.2 system-ui, sans-serif;
+  font: 650 .9375rem/1.25 system-ui, sans-serif;
 }
 .frontier-operation-filters button[aria-pressed=true],
 .frontier-preview-actions button:hover { background: var(--frontier-accent); color: #182832; }
@@ -286,14 +359,14 @@
   background: #1c3440;
   color: var(--frontier-muted);
   text-align: left;
-  font: .79rem/1.28 system-ui, sans-serif;
+  font: .875rem/1.35 system-ui, sans-serif;
   overflow-wrap: anywhere;
 }
 .frontier-operation-row:is(:hover,[aria-pressed=true]) { border-color: #e3c587; background: #294653; }
 .frontier-operation-row[aria-pressed=true] { box-shadow: inset 3px 0 var(--frontier-accent); }
 .frontier-operation-row-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .5rem; }
-.frontier-operation-row-title strong { color: var(--frontier-ink); font-size: .88rem; }
-.frontier-operation-status { color: #cad7db; font: 650 .71rem/1.3 system-ui, sans-serif; }
+.frontier-operation-row-title strong { color: var(--frontier-ink); font-size: .9375rem; }
+.frontier-operation-status { color: #cad7db; font: 650 .875rem/1.3 system-ui, sans-serif; }
 .frontier-operation-status[data-status=march], .frontier-operation-status[data-status=moving] { color: #a9ddd5; }
 .frontier-operation-status[data-status=battle] { color: #ffc2b0; }
 .frontier-operations-empty { color: var(--frontier-muted); font-size: .84rem; margin: .6rem 0; }
@@ -308,7 +381,7 @@
   border-radius: .55rem;
   background: #34372d;
   color: #fae3b2;
-  font: .81rem/1.25 system-ui, sans-serif;
+  font: .9375rem/1.3 system-ui, sans-serif;
   text-align: left;
 }
 .frontier-last-battle:hover { background: #414536; }
@@ -321,18 +394,26 @@
 }
 .frontier-tactical-map .frontier-sector-heading { padding: .58rem .7rem; background: #263f4c; border-color: #4f6b77; }
 .frontier-tactical-map .frontier-sector-heading h3 { font-weight: 660; font-size: 1rem; }
-.frontier-tactical-map .frontier-sector-heading p { color: var(--frontier-muted); font-size: .82rem; }
-.frontier-tactical-map .frontier-sector-close { border: 0; background: none; color: var(--frontier-ink); }
+.frontier-tactical-map .frontier-sector-heading p { color: var(--frontier-muted); font-size: .875rem; }
+.frontier-tactical-map .frontier-sector-close {
+  border: 1px solid #7999a5;
+  border-radius: .48rem;
+  background: #203642;
+  color: var(--frontier-ink);
+}
+.frontier-tactical-map .frontier-sector-close:hover { background: #365764; }
 .frontier-tactical-map .frontier-sector-body { padding: .65rem; }
 .frontier-tactical-map .frontier-sector-route { background: #304954; color: var(--frontier-ink); }
-.frontier-tactical-map .frontier-sector-body .btn-outline-secondary { border-color: #8097a0; color: #e0edea; }
-.frontier-tactical-map .frontier-sector-body .btn-outline-secondary:hover { background: #ecce92; color: #1a2c35; }
+.frontier-tactical-map .frontier-sector-body :is(label, .form-label) {
+  color: var(--frontier-ink);
+  text-shadow: none;
+}
 .frontier-tactical-map .frontier-sector-body .form-select { margin-top: .15rem; }
 .frontier-tactical-map .frontier-sector-details { border-color: var(--frontier-border); }
 .frontier-operation-place { font-size: .94rem; font-weight: 650; overflow-wrap: anywhere; }
 .frontier-operation-place span { color: var(--frontier-accent); padding: 0 .25rem; }
-.frontier-operation-units { color: var(--frontier-muted); font-size: .81rem; margin: .25rem 0; }
-.frontier-tactical-map .frontier-preview-roster { margin: .5rem 0; padding: .45rem; border-color: var(--frontier-border); font-size: .8rem; }
+.frontier-operation-units { color: var(--frontier-muted); font-size: .875rem; margin: .25rem 0; }
+.frontier-tactical-map .frontier-preview-roster { margin: .5rem 0; padding: .45rem; border-color: var(--frontier-border); font-size: .9375rem; }
 .frontier-preview-roster ul { margin: .35rem 0 0; padding-left: 1.15rem; }
 .frontier-transition-time {
   display: flex;
@@ -344,11 +425,11 @@
   padding: .5rem;
   border-radius: .45rem;
   background: #132732;
-  font-size: .77rem;
+  font-size: .875rem;
 }
 .frontier-transition-time strong { color: var(--frontier-accent); font-variant-numeric: tabular-nums; }
 .frontier-transition-time small { width: 100%; color: var(--frontier-muted); }
-.frontier-route-progress { margin: .65rem 0 .25rem; font-size: .76rem; color: var(--frontier-muted); }
+.frontier-route-progress { margin: .65rem 0 .25rem; font-size: .875rem; color: var(--frontier-muted); }
 .frontier-route-progress > div { display: flex; justify-content: space-between; gap: .25rem; }
 .frontier-route-progress progress { display: block; width: 100%; height: .42rem; accent-color: #c8d7a1; }
 .frontier-route-steps { display: grid; gap: .18rem; max-height: 11.25rem; overflow: auto; scrollbar-width: thin; }
@@ -357,12 +438,13 @@
   justify-content: space-between;
   align-items: center;
   width: 100%;
+  min-height: 44px;
   padding: .25rem .5rem;
   border: 1px solid var(--frontier-border);
   border-radius: .45rem;
   background: #213d4a;
   color: var(--frontier-ink);
-  font-size: .82rem;
+  font: 600 .9375rem/1.25 system-ui, sans-serif;
 }
 .frontier-route-steps li[data-step=past] button { color: #b6c4c9; }
 .frontier-route-steps button[aria-current=step] { background: #ece0ba; color: #1b313a; }
@@ -384,10 +466,10 @@
 .frontier-command .frontier-polygon-controls {
   position: relative;
   padding: .5rem;
-  font-size: .82rem;
+  font-size: .9375rem;
 }
 .frontier-polygon-perspective { flex: 1 1 12rem; max-width: 22rem; }
-.frontier-polygon-clock p { margin: 0 0 .25rem; font-size: .8rem; }
+.frontier-polygon-clock p { margin: 0 0 .25rem; font-size: .875rem; }
 .frontier-polygon-intervals { display: flex; flex-wrap: wrap; gap: .3rem; }
 .frontier-polygon-intervals button {
   min-width: 42px;
@@ -397,7 +479,7 @@
   padding: .2rem .48rem;
   background: #e9dab6;
   color: #302719;
-  font: 600 .81rem/1.1 system-ui,sans-serif;
+  font: 650 .9375rem/1.2 system-ui,sans-serif;
 }
 .frontier-polygon-intervals button:hover { background: #d9c491; }
 .frontier-polygon-controls p, .frontier-polygon-instructions p { margin: .4rem 0; }
@@ -423,12 +505,13 @@
 .frontier-battle-log > summary { cursor: pointer; font-weight: 650; }
 .frontier-battle-log-tools { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .5rem; }
 .frontier-battle-log-tools :is(button,input) {
+  min-height: 44px;
   border: 1px solid #9a8660;
   border-radius: .43rem;
   padding: 0 .45rem;
   background: #f9f2dd;
   color: #2b302b;
-  font-size: .83rem;
+  font: 600 .9375rem/1.25 system-ui, sans-serif;
 }
 .frontier-battle-log-tools button[aria-pressed=true] { color: white; background: #2c4a59; border-color: #2c4a59; }
 .frontier-battle-log-tools input { flex: 1 1 9rem; min-width: 0; min-height: 44px; }
@@ -466,7 +549,12 @@
   body.has-mobile-bottom-nav .frontier-tactical-map .frontier-sector-panel { bottom: calc(5.2rem + env(safe-area-inset-bottom)); }
   .frontier-tactical-map .frontier-sector-body { max-height: min(44dvh, 24rem); }
   .frontier-operations { max-height: 24rem; overflow: auto; }
-  .frontier-operation-filters button { min-height: 44px; }
+}
+@media (max-width: 640px) {
+  .frontier-workspace .frontier-command-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 540px) {
   .frontier-region-tabs { width: 100%; }
@@ -475,6 +563,6 @@
   .frontier-map-popover-body { left: 0; right: auto; }
   .frontier-map-controls .frontier-map-popover:last-child .frontier-map-popover-body { left: auto; right: 0; }
   .frontier-map-controls .frontier-map-popover:only-child .frontier-map-popover-body { left: 0; right: auto; }
-  .frontier-map-toolbar h3 { font-size: .92rem; }
   .frontier-map-viewport > .frontier-tools { bottom: .4rem; left: .4rem; }
+  .frontier-map-viewport > .frontier-tools button { padding-inline: .4rem; }
 }
