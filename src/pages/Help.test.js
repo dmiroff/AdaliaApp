@@ -72,6 +72,21 @@ test('failed loading can be retried and an unknown article has a recovery link',
   expect(container.querySelector('#help-article-title').textContent).toBe('Добро пожаловать в Адалию');
 });
 
+test('search finds the T3 walkthrough and opens a visible class directly', async () => {
+  await mount();
+  const search = container.querySelector('input[type="search"]');
+  act(() => Simulate.change(search, { target: { value: 'Испытания Т3' } }));
+  const guide = [...container.querySelectorAll('.help-index a')].find(link => link.textContent.includes('Как получить класс Т3'));
+  act(() => guide.click());
+  expect(container.querySelector('.help-article__body').textContent).toContain('с 80-го уровня');
+  act(() => Simulate.change(search, { target: { value: 'Иерофант' } }));
+  const result = [...container.querySelectorAll('.help-index a')].find(link => link.textContent.includes('Иерофант'));
+  const className = result.querySelector('span').textContent;
+  act(() => result.click());
+  expect(container.querySelector('#class-guide-title').textContent).toBe('Дерево классов Т3');
+  expect(container.querySelector('.class-guide__card[open] strong').textContent).toBe(className);
+});
+
 test('the public tree switches from a starting class to T2 and follows its T3 paths', async () => {
   await mount('/help#дерево-классов');
   expect(global.fetch).not.toHaveBeenCalled();

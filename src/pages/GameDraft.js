@@ -89,7 +89,7 @@ export function GameDemo() {
 }
 
 
-export default function GameDraft(){
+export default function GameDraft({showCharacterLinks}){
   const [demo,setDemo]=useState(false);
-  return <><nav className="game-live-tabs" aria-label="Режим игрового чата"><button type="button" aria-pressed={!demo} onClick={()=>setDemo(false)}>Игровой бот</button><button type="button" aria-pressed={demo} onClick={()=>setDemo(true)}>Демосценарий</button></nav>{demo?<GameDemo/>:<GameLive/>}</>;
+  return <><nav className="game-live-tabs" aria-label="Режим игрового чата"><button type="button" aria-pressed={!demo} onClick={()=>setDemo(false)}>Игровой бот</button><button type="button" aria-pressed={demo} onClick={()=>setDemo(true)}>Демосценарий</button></nav>{demo?<GameDemo/>:<GameLive showCharacterLinks={showCharacterLinks}/>}</>;
 }

@@ -171,3 +171,23 @@
   flex-wrap: nowrap;
   overflow-x: auto;
 }
+.character-quest-journal {
+  padding: clamp(14px, 3vw, 24px);
+  color: var(--color-text-dark, #35291c);
+}
+.character-quest-journal > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.character-quest-journal h2 { font-size: 1.35rem; margin: 0; }
+.character-quest-group + .character-quest-group { margin-top: 20px; }
+.character-quest-group h3 { font-size: 1.05rem; }
+.character-quest-group > ul { list-style: none; margin: 0; padding: 0; }
+.character-quest-group > ul > li { padding: 12px 0; border-top: 1px solid #aa927640; }
+.character-quest-group h4 { font-size: 1rem; margin-bottom: 5px; }
+.character-quest-group p { margin-bottom: 5px; }
+.character-quest-objective { white-space: pre-line; overflow-wrap: anywhere; }

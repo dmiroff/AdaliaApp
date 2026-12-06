@@ -1,20 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import t1Classes from '../data/t1ClassGuide.json';
 import t2Guide from '../data/t2ClassGuide.json';
 import t3Guide from '../data/t3ClassGuide.json';
+import { helpHref } from '../utils/gameHelp';
 import './ClassGuide.css';
 
 const bookHref = '/help-books/adalia-class-book.pdf';
 const tiers = {
   t1: { label: 'Т1', description: 'Начальные классы, доступные при создании персонажа.', classes: t1Classes },
   t2: { label: 'Т2', description: 'Задания на специализацию Т2 доступны у тренера с 10-го уровня.', classes: t2Guide.classes },
-  t3: { label: 'Т3', description: 'Классы Т3 проходят испытания на зеркале.', classes: t3Guide.classes },
+  t3: { label: 'Т3', description: 'Испытания Т3 открываются на зеркале с 80-го уровня.', classes: t3Guide.classes },
 };
 
-export default function ClassGuide({ contentRef }) {
-  const [tier, setTier] = useState('t1');
+export const classGuideTopics = Object.entries(tiers).flatMap(([tier, group]) =>
+  group.classes.map(entry => ({
+    id: `class:${tier}:${entry.name}`, tier, title: entry.name, category: 'character',
+    body: entry.summary, label: group.label,
+    aliases: [group.label, group.label.replace('Т', 'T'), ...(entry.parents || [])],
+  })));
+
+export default function ClassGuide({ contentRef, initialTier, selectedClass }) {
+  const [tier, setTier] = useState(() => Object.hasOwn(tiers, initialTier) ? initialTier : 't1');
   const [origins, setOrigins] = useState({ t2: '', t3: '' });
   const originRef = useRef(null);
+  const selectedRef = useRef(null);
   const focusOrigin = useRef(false);
   const isT1 = tier === 't1';
   const isT2 = tier === 't2';
@@ -22,6 +32,10 @@ export default function ClassGuide({ contentRef }) {
   const { label, description, classes } = tiers[tier];
   const paths = parent ? classes.filter(entry => entry.parents.includes(parent)) : classes;
   const nextTier = isT1 ? 't2' : isT2 ? 't3' : null;
+
+  useEffect(() => {
+    selectedRef.current?.scrollIntoView?.({ block: 'start' });
+  }, []);
 
   useEffect(() => {
     if (!focusOrigin.current) return;
@@ -42,6 +56,7 @@ export default function ClassGuide({ contentRef }) {
         <div>
           <h2 id="class-guide-title">Дерево классов {label}</h2>
           <p className="class-guide__intro">{description}</p>
+          {tier === 't3' && <Link to={helpHref('испытания-т3')}>Как получить класс Т3</Link>}
         </div>
         <a className="class-guide__book" href={bookHref} download>Скачать книгу классов (PDF)</a>
       </div>
@@ -74,7 +89,8 @@ export default function ClassGuide({ contentRef }) {
             const artName = encodeURIComponent(name);
             return (
               <li key={name}>
-                <details className="class-guide__card">
+                <details className="class-guide__card" open={name === selectedClass || undefined}
+                  ref={name === selectedClass ? selectedRef : null}>
                   <summary>
                     <img className="class-guide__art" src={`/help-images/classes/${tier}/${artName}.webp`}
                       alt="" width="640" height="300" loading="lazy" decoding="async" />

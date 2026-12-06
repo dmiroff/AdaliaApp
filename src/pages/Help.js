@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { buildGlossary, helpHref, helpIdFromHash, searchHelp, splitHelpTerms, validateHelp } from '../utils/gameHelp';
-import ClassGuide from './ClassGuide';
+import ClassGuide, { classGuideTopics } from './ClassGuide';
+import { GAME_DRAFT_ROUTE, isGameDraftEnabled } from '../utils/gameDraftProtocol';
 import './Help.css';
 
 const classGuideId = 'дерево-классов';
@@ -43,6 +44,9 @@ export default function Help() {
   const navigate = useNavigate();
   const selectedId = helpIdFromHash(location.hash) || 'справка';
   const showClassGuide = selectedId === classGuideId;
+  const classParams = new URLSearchParams(location.search);
+  const selectedClass = classParams.get('class');
+  const selectedTier = classParams.get('tier');
 
   useEffect(() => {
     if (showClassGuide || data) return undefined;
@@ -57,6 +61,8 @@ export default function Help() {
 
   const topics = data?.topics;
   const filtered = useMemo(() => searchHelp(topics || [], query, category), [topics, query, category]);
+  const classesFound = useMemo(() => query.trim() ? searchHelp(classGuideTopics, query, category) : [], [query, category]);
+  const resultCount = filtered.length + classesFound.length;
   const lookup = useMemo(() => new Map((topics || []).map(topic => [topic.id, topic])), [topics]);
   const selected = lookup.get(selectedId);
   const glossary = useMemo(() => buildGlossary(topics || [], selected), [topics, selected]);
@@ -130,9 +136,11 @@ export default function Help() {
       const title = showClassGuide ? 'Дерево классов' : selected.title;
       document.title = `${title} — Справка Адалии`;
       // Direct links and browser Back/Forward keep the selected section visible.
-      if (location.hash) contentRef.current?.scrollIntoView?.({ behavior: 'auto', block: 'start' });
+      if (location.hash && !(showClassGuide && selectedClass)) {
+        contentRef.current?.scrollIntoView?.({ behavior: 'auto', block: 'start' });
+      }
     }
-  }, [selected, showClassGuide, location.hash, closePreview]);
+  }, [selected, showClassGuide, selectedClass, location.hash, closePreview]);
 
   const openTopic = id => {
     closePreview();
@@ -155,9 +163,11 @@ export default function Help() {
     <nav className="help-sections" aria-label="Разделы справочника">
       <Link to="/help" aria-current={!showClassGuide ? 'page' : undefined}>Статьи справки</Link>
       <Link to={helpHref(classGuideId)} aria-current={showClassGuide ? 'page' : undefined}>Дерево классов</Link>
+      {isGameDraftEnabled() && <Link to={GAME_DRAFT_ROUTE}>К игре</Link>}
     </nav>
 
-    {showClassGuide ? <ClassGuide contentRef={contentRef} /> : error ? <div className="help-status" role="alert"><h2>Справка пока не загрузилась</h2>
+    {showClassGuide ? <ClassGuide key={location.search} contentRef={contentRef}
+      initialTier={selectedTier} selectedClass={selectedClass} /> : error ? <div className="help-status" role="alert"><h2>Справка пока не загрузилась</h2>
       <p>Проверьте соединение и попробуйте ещё раз.</p>
       <button type="button" className="fantasy-btn" onClick={() => setAttempt(value => value + 1)}>Повторить</button>
     </div> : !data ? <p className="help-status" role="status">Открываем справочник…</p> : <>
@@ -181,13 +191,19 @@ export default function Help() {
       <div className="help-layout">
         <aside className="help-index" aria-label="Статьи справки">
           <div className="help-index__heading"><h2>{query ? 'Результаты поиска' : 'Оглавление'}</h2>
-            <span role="status" aria-live="polite">{filtered.length}</span></div>
-          {filtered.length ? <ul>{filtered.map(topic => <li key={topic.id}>
+            <span role="status" aria-live="polite">{resultCount}</span></div>
+          {resultCount ? <ul>{filtered.map(topic => <li key={topic.id}>
             <Link to={helpHref(topic.id)} aria-current={selectedId === topic.id ? 'page' : undefined}
               className={selectedId === topic.id ? 'is-active' : ''}>
               <span>{topic.title}</span><small>{kindNames[topic.kind]}</small>
             </Link>
-          </li>)}</ul> : <div className="help-empty"><p>Ничего не найдено.</p>
+          </li>)}
+            {classesFound.map(topic => <li key={topic.id}>
+              <Link to={`/help?${new URLSearchParams({ tier: topic.tier, class: topic.title })}#${encodeURIComponent(classGuideId)}`}>
+                <span>{topic.title}</span><small>Класс {topic.label}</small>
+              </Link>
+            </li>)}
+          </ul> : <div className="help-empty"><p>Ничего не найдено.</p>
             <button type="button" onClick={() => { setQuery(''); setCategory('all'); }}>Сбросить поиск и фильтр</button>
           </div>}
         </aside>
@@ -206,6 +222,7 @@ export default function Help() {
             <div className="help-article__body" onMouseLeave={leavePreview}>
               <HelpText text={selected.body} glossary={glossary} currentId={selected.id} onPreview={showPreview} />
               {selected.id === 'классы' && <p><Link to={helpHref(classGuideId)}>Открыть карточки классов Т1–Т3 →</Link></p>}
+              {selected.id === 'испытания-т3' && <p><Link to={helpHref(classGuideId)}>Открыть дерево классов →</Link></p>}
             </div>
             {selected.images?.map(picture => <figure className="help-map" key={picture.src}>
               <a href={picture.src} target="_blank" rel="noopener noreferrer" aria-label={`Открыть карту: ${picture.alt}`}>

@@ -167,3 +167,21 @@
 .ability-details .fantasy-stat-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: start; }
 .ability-details .fantasy-stat-row > span { min-width: 0; overflow-wrap: normal; word-break: normal; }
 .ability-details .fantasy-stat-row > span:last-child { text-align: right; }
+.inventory-favorite-toggle { min-width: 44px; min-height: 44px; flex-shrink: 0; }
+.item-detail-layout {
+  display: grid;
+  grid-template-areas: "heading" "image" "stats" "actions";
+  gap: 1rem;
+  align-items: start;
+}
+.item-detail-layout > .item-header { grid-area: heading; }
+.item-detail-layout > .item-image-section { grid-area: image; min-width: 0; }
+.item-detail-layout > .item-stats-section { grid-area: stats; min-width: 0; }
+.item-detail-layout > .item-decision-section { grid-area: actions; min-width: 0; }
+.item-detail-layout .item-name { overflow-wrap: anywhere; }
+@media (min-width: 768px) {
+  .item-detail-layout {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-areas: "heading heading" "image stats" "actions stats";
+  }
+}

@@ -1,6 +1,6 @@
 import useItemFavorite from '../hooks/useItemFavorite';
 import { useState, useEffect, useContext, useCallback, useRef, useMemo } from "react";
-import { Col, Container, Image, Row, Button, Modal, Badge } from "react-bootstrap";
+import { Container, Image, Button, Modal, Badge } from "react-bootstrap";
 import { useLocation, useNavigate } from "react-router-dom";
 import { GetItemById } from "../http/GetData";
 import { dict_translator, abilities_descriptions } from "../utils/Helpers";
@@ -301,15 +301,22 @@ const Item = () => {
   return (
     <Container className="item-detail-container">
       <div className={`fantasy-paper item-detail-card ${getItemRarityClass()}`}>
-        <Row className="g-4">
-          {/* Левая колонка - изображение и действия */}
-          <Col md={6} lg={5}>
-          
-   <div className="item-visual-section ms-2">
-         </div>   <div className="item-image-section text-center">
-              {/* <div className="item-image-container mb-3"> */}
+        <div className="item-detail-layout">
+          <header className="item-header">
+            <h1 className="fantasy-text-dark fantasy-text-bold item-name h4">
+              {itemData.name || "Неизвестный предмет"}
+            </h1>
+            {itemData.type && <div className="item-type-badge fantasy-text-muted small">
+              {dict_translator[itemData.type] || itemData.type}
+            </div>}
+            {itemData.value != null && <div className="item-value fantasy-text-dark fantasy-text-bold fs-5">
+              🌕{itemData.value}
+            </div>}
+          </header>
+          <div className="item-image-section text-center">
                 <Image 
                   src={imageSrc} 
+                  alt={itemData.name || "Предмет"}
                   fluid 
                   className="item-detail-image fantasy-paper"
                   onError={(e) => {
@@ -321,12 +328,23 @@ const Item = () => {
                     ⚡ Надето
                   </Badge>
                 )}
+          </div>
+          <div className="item-stats-section">
+            <div className="item-stats fantasy-paper p-2 p-md-3 mb-2">
+              <h2 className="fantasy-text-dark fantasy-text-bold h6 mb-2">Характеристики</h2>
+              <div className="stats-grid small">{renderItemStats()}</div>
+            </div>
+            {itemData.description && (
+              <div className="item-description fantasy-paper p-2 small">
+                <h2 className="fantasy-text-dark fantasy-text-bold h6 mb-1">Описание</h2>
+                <p className="fantasy-text-dark mb-0">{itemData.description}</p>
               </div>
-
+            )}
+          </div>
+          <div className="item-decision-section">
               <EquipmentComparison item={itemData} player={user.player_data} />
-              {/* Панель действий */}
               <div className="item-actions-panel fantasy-paper p-3">
-                <h5 className="fantasy-text-dark fantasy-text-bold mb-3 text-center">Действия</h5>
+                <h2 className="fantasy-text-dark fantasy-text-bold h5 mb-3 text-center">Действия</h2>
                 <div className="d-grid gap-2">
                   {favoriteEnabled && inventory_new[num] && <Button className="fantasy-btn fantasy-btn-lg"
                     aria-pressed={isFavorite} disabled={favoritePending || handleRequest} onClick={toggleFavorite}>
@@ -370,47 +388,9 @@ const Item = () => {
                   </Button>
                 </div>
               </div>
-          </Col>
-
-{/* Правая колонка - характеристики */}
-<Col md={6} lg={7}>
-  <div className="item-stats-section ms-2"> {/* Добавлен отступ слева */}
-    {/* Заголовок и основная информация */}
-    <div className="item-header mb-3 text-left"> {/* Уменьшен mb-4 до mb-3 */}
-      <h4 className="fantasy-text-dark fantasy-text-bold item-name text-left"> {/* h2 -> h4 */}
-        {itemData.name || "Неизвестный предмет"}
-      </h4>
-      {itemData.type && (
-        <div className="item-type-badge fantasy-text-muted small text-left"> {/* Добавлен small */}
-          {dict_translator[itemData.type] || itemData.type}
+          </div>
         </div>
-      )}
-      {itemData.value && (
-        <div className="item-value fantasy-text-dark fantasy-text-bold fs-5 text-left"> {/* fs-4 -> fs-5 */}
-          🌕{itemData.value}
-        </div>
-      )}
-    </div>
-
-    {/* Основные характеристики */}
-<div className="item-stats fantasy-paper p-2 p-md-3 mb-2 col-12 col-md-8 mx-left">
-          <h6 className="fantasy-text-dark fantasy-text-bold mb-2">Характеристики</h6> {/* h5 -> h6 */}
-      <div className="stats-grid small"> {/* Добавлен small */}
-        {renderItemStats()}
       </div>
-    </div>
-
-    {/* Дополнительная информация */}
-    {itemData.description && (
-      <div className="item-description fantasy-paper p-2 small"> {/* Уменьшены отступы + small */}
-        <h6 className="fantasy-text-dark fantasy-text-bold mb-1">Описание</h6> {/* h5 -> h6 */}
-        <p className="fantasy-text-dark mb-0">{itemData.description}</p>
-      </div>
-    )}
-  </div>
-</Col>
-</Row>
-</div>
 
 {showTransfer && <MassTransferModal show onClose={() => setShowTransfer(false)}
   selectedItems={new Set([String(num)])} inventory={{[num]: {...inventory_new[num], count: transferableCount}}}

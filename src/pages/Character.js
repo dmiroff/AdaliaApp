@@ -1,6 +1,6 @@
 import {effectRows} from '../utils/effectPresentation';
 import SpellBook from '../components/SpellBook';
-import {Link} from 'react-router-dom';
+import {Link, useLocation, useNavigate} from 'react-router-dom';
 import {isPlayerEventsEnabled} from '../utils/playerEvents';
 import { useState, useContext, useEffect, useMemo } from "react";
 import { Container, Spinner, Tabs, Tab, Card, Row, Col, Badge, OverlayTrigger, Tooltip } from "react-bootstrap";
@@ -17,8 +17,16 @@ import {
 import UpgradeTab from "../components/UpgradeTab";
 import {abilityRows} from '../utils/abilityPresentation';
 import ParameterDetails from "../components/ParameterDetails";
+import CharacterQuestJournal from "../components/CharacterQuestJournal";
 import GetDataById from "../http/GetData";
+import { CHARACTER_QUESTS_HASH } from "../utils/constants";
 import "./CharacterReadability.css";
+
+const sectionHashes = {
+  Параметры: '', Атрибуты: '#attributes', Навыки: '#skills', Магия: '#magic',
+  Таланты: '#talents', Умения: '#abilities', Эффекты: '#effects',
+  Прокачка: '#upgrade', Квесты: CHARACTER_QUESTS_HASH,
+};
 
 // Хук для загрузки данных персонажа
 const usePlayerData = (userId) => {
@@ -76,6 +84,8 @@ const usePlayerData = (userId) => {
 
 const Character = observer(() => {
   const { user } = useContext(Context);
+  const { hash } = useLocation();
+  const navigate = useNavigate();
   const user_id = user?.user?.id;
   console.log("[Character] user_id:", user_id);
 
@@ -83,7 +93,11 @@ const Character = observer(() => {
   console.log("[Character] initialData:", initialData, "initialLoading:", initialLoading, "initialError:", initialError);
 
   const [playerData, setPlayerData] = useState(null);
-  const [activeSection, setActiveSection] = useState(()=>window.location.hash==='#magic'?'Магия':'Параметры');
+  const activeSection = Object.keys(sectionHashes).find(section => sectionHashes[section] === hash) || 'Параметры';
+  const selectSection = section => {
+    const nextHash = sectionHashes[section];
+    if (nextHash !== undefined && hash !== nextHash) navigate({ hash: nextHash }, { replace: true });
+  };
   const [delay, setDelay] = useState(false);
   const [useBlueTheme, setUseBlueTheme] = useState(true);
   const [canUpgrade, setCanUpgrade] = useState(false);
@@ -559,7 +573,7 @@ const Character = observer(() => {
   const isLoading = initialLoading || !delay || !playerData;
   console.log("[Character] render: isLoading =", isLoading, "initialLoading:", initialLoading, "delay:", delay, "playerData:", playerData);
 
-  if (!initialLoading && !playerData) {
+  if (!initialLoading && !initialData) {
     return <div role="alert" className="fantasy-paper p-3">Не удалось загрузить персонажа. Обновите страницу, чтобы повторить запрос.</div>;
   }
 
@@ -599,20 +613,20 @@ const Character = observer(() => {
           <span>❤️ {playerData.current_health}/{playerData.max_health}</span><span>🏃 {playerData.current_action_points ?? playerData.action_points}/{playerData.action_points} ОД</span>
         </div>
         <progress max={playerData.max_health || 1} value={playerData.current_health || 0} aria-label="Здоровье" />
-        <button type="button" className="fantasy-btn character-upgrade-link" onClick={() => setActiveSection('Прокачка')}>
+        <button type="button" className="fantasy-btn character-upgrade-link" onClick={() => selectSection('Прокачка')}>
           Развитие: {playerData.free_attribute_points || 0} атр. · {playerData.free_skill_points || 0} навыков · {playerData.free_talent_points || 0} талантов
         </button>
         <div className="character-active-effects">
-          {Object.keys(playerData.temporary_effects || {}).length > 0 ? <button className="fantasy-btn" onClick={() => setActiveSection('Эффекты')}>Эффекты: {Object.keys(playerData.temporary_effects).join(', ')}</button> : <span>Временных эффектов нет</span>}
+          {Object.keys(playerData.temporary_effects || {}).length > 0 ? <button className="fantasy-btn" onClick={() => selectSection('Эффекты')}>Эффекты: {Object.keys(playerData.temporary_effects).join(', ')}</button> : <span>Временных эффектов нет</span>}
         </div>
         <details><summary>Опыт и дополнительные сведения</summary><p>Опыт: {playerData.experience ?? 0} / {playerData.experience_next_level ?? '—'} · Скидка: {playerData.discount || 0}% · Очки навыков за уровень: {playerData.points_per_level ?? '—'}</p></details>
       </section>
       <label className="character-section-picker">Раздел персонажа
-        <select className="form-select" value={activeSection} onChange={event => setActiveSection(event.target.value)}>
-          {['Параметры', 'Атрибуты', 'Навыки', 'Магия', 'Таланты', 'Умения', 'Эффекты', 'Прокачка'].map(section => <option key={section}>{section}</option>)}
+        <select className="form-select" value={activeSection} onChange={event => selectSection(event.target.value)}>
+          {Object.keys(sectionHashes).map(section => <option key={section}>{section}</option>)}
         </select>
       </label>
-      <Tabs activeKey={activeSection} onSelect={setActiveSection} transition={false} id="playerInfo" className="fantasy-tabs mb-3" justify>
+      <Tabs activeKey={activeSection} onSelect={selectSection} transition={false} id="playerInfo" className="fantasy-tabs mb-3" justify>
         <Tab eventKey="Параметры" title="📊 Параметры">
           <Container fluid>
             <Row className="g-3">
@@ -719,6 +733,9 @@ const Character = observer(() => {
 
         <Tab eventKey="Прокачка" title="📈 Прокачка">
           <UpgradeTab playerData={playerData} setPlayerData={setPlayerData} canUpgrade={canUpgrade} />
+        </Tab>
+        <Tab eventKey="Квесты" title="📜 Квесты">
+          {activeSection === 'Квесты' && <CharacterQuestJournal key={user_id} />}
         </Tab>
       </Tabs>
     </div>

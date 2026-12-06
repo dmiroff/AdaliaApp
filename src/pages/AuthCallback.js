@@ -2,7 +2,7 @@ import React, { useEffect, useContext } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Spinner } from 'react-bootstrap';
 import { Context } from "../index";
-import { SERVER_APP_API_URL } from "../utils/constants";
+import { INVENTORY_ROUTE, NOT_AUTH_ROUTE, SERVER_APP_API_URL } from "../utils/constants";
 
 const AuthCallback = () => {
     const { id, token } = useParams();
@@ -10,9 +10,16 @@ const AuthCallback = () => {
     const { user } = useContext(Context);
 
     useEffect(() => {
+        const showError = loginError => navigate(NOT_AUTH_ROUTE, { replace: true, state: { loginError } });
+        const requestNewLink = () => showError(
+            'Ссылка недействительна или устарела. Запросите новую командой «Приложение».'
+        );
+        const retryLink = () => showError(
+            'Не удалось проверить ссылку. Проверьте соединение и откройте ссылку из бота ещё раз.'
+        );
         const authenticate = async () => {
             if (!id || !token) {
-                navigate('/notauth'); // было /login
+                requestNewLink();
                 return;
             }
 
@@ -40,15 +47,17 @@ const AuthCallback = () => {
                         user.setIsAuth(true);
                         user.setUser(parseInt(id));
 
-                        navigate('/inventory', { replace: true });
+                        navigate(INVENTORY_ROUTE, { replace: true });
                     } else {
-                        navigate('/notauth'); // было /login
+                        requestNewLink();
                     }
+                } else if (response.status >= 500) {
+                    retryLink();
                 } else {
-                    navigate('/notauth'); // было /login
+                    requestNewLink();
                 }
-            } catch (error) {
-                navigate('/notauth'); // было /login
+            } catch {
+                retryLink();
             }
         };
 

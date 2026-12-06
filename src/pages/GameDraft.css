@@ -5,6 +5,7 @@
 .game-draft-heading p { margin:0; color:var(--draft-muted); }
 .game-draft-app-link { color:var(--draft-gold); white-space:nowrap; text-decoration:none; padding:10px 12px; border:1px solid var(--draft-border); border-radius:8px; }
 .game-draft-app-link:hover { color:#fff2ca; background:#383427; }
+.game-live-links { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .game-draft-banner { display:flex; align-items:center; flex-wrap:wrap; gap:7px 16px; background:#3a3525; border:1px solid #796640; padding:10px 15px; border-radius:9px; margin-bottom:20px; font-size:13px; }
 .game-draft-banner strong { color:#f2d794; }
 .game-draft-banner span { color:#ddd1b5; }

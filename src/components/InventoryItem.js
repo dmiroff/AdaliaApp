@@ -465,7 +465,8 @@ const InventoryItem = ({
             }}>
               <div className="fantasy-text-dark">{formatItemName()}</div>
             </span>
-            {favoriteEnabled && <Button size="sm" className="ms-1 me-2" variant={isFavorite ? 'warning' : 'outline-secondary'}
+            {favoriteEnabled && <Button size="sm" className="inventory-favorite-toggle ms-1 me-2"
+              variant={isFavorite ? 'warning' : 'outline-secondary'}
               aria-label={isFavorite ? `Убрать из избранного: ${device.name}` : `В избранное: ${device.name}`}
               aria-pressed={isFavorite} title="Защита всей стопки от продажи и передачи"
               disabled={favoritePending || handleRequest} onClick={toggleFavorite}>{isFavorite ? '★' : '☆'}</Button>}

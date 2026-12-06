@@ -1,6 +1,7 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {act} from 'react-dom/test-utils';
+import {MemoryRouter} from 'react-router-dom';
 import GameLive from './GameLive';
 import api from '../http/apiClient';
 
@@ -12,6 +13,17 @@ beforeEach(()=>{
     container=document.createElement('div');document.body.appendChild(container);root=createRoot(container);
 });
 afterEach(async()=>{await act(async()=>root.unmount());container.remove();localStorage.clear();});
+
+test.each([true, false])('one refresh action and a quest link when the bot keyboard includes refresh: %s', async nativeRefresh => {
+    const label = nativeRefresh ? 'Где я' : 'Отдыхать';
+    const keyboard = {buttons: [[{action: {type: 'text', label}}]]};
+    api.get.mockResolvedValue({data:{messages:[], keyboard, pending_command:null}});
+    await act(async () => root.render(<MemoryRouter><GameLive showCharacterLinks /></MemoryRouter>));
+    expect(container.querySelector('a[href="/character#quests"]').textContent).toBe('Квесты');
+    const refresh = [...container.querySelectorAll('button')]
+        .filter(button => ['Где я', 'Обновить ситуацию', 'Обновить игровую клавиатуру'].includes(button.textContent));
+    expect(refresh.map(button => button.textContent)).toEqual([nativeRefresh ? 'Где я' : 'Обновить ситуацию']);
+});
 async function mount(combat,inFight=true) {
     api.get.mockResolvedValue({data:{messages:[{id:'1',role:'bot',text:'Текущий ход: 2\n🏃 28',time:Date.now()}],
         player:{name:'Тестер',in_fight:inFight,current_health:9000,max_health:9000,combat},pending_command:null}});

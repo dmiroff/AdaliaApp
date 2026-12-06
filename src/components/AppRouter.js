@@ -1,4 +1,4 @@
-import React, { useContext, Suspense, useCallback, useEffect, useState } from "react";
+import React, { useContext, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Context } from "../index";
 import { authRoutes, publicRoutes } from "../routes";
@@ -7,6 +7,7 @@ import { Spinner } from "react-bootstrap";
 import Login from '../pages/NotAuth';
 import apiClient from '../http/apiClient';
 import AuthCallback from '../pages/AuthCallback';
+import { GAME_DRAFT_ROUTE, isGameDraftEnabled } from '../utils/gameDraftProtocol';
 
 const SignTechniques = React.lazy(() => import('../pages/SignTechniques'));
 const PlayerEvents = React.lazy(() => import('../pages/PlayerEvents'));
@@ -24,8 +25,9 @@ const Guild = React.lazy(() => import('../pages/Guild'));
 const TermsAndPrivacyPage = React.lazy(() => import('../pages/TermsAndPrivacyPage'));
 const Help = React.lazy(() => import('../pages/Help'));
 const T3Builder = React.lazy(() => import('../pages/T3Builder'));
+const GameDraft = React.lazy(() => import('../pages/GameDraft'));
 const polygonRouteAllowed = (path, frontier) =>
-    ['/t3', '/play-draft', '/help'].includes(path) || (frontier && path === '/map');
+    ['/t3', GAME_DRAFT_ROUTE, '/help'].includes(path) || (frontier && path === '/map');
 
 const LoadingScreen = ({ message = "Загружаем Адалию…" }) => (
     <div className="app-loading" role="status" aria-live="polite">
@@ -40,13 +42,28 @@ const LegacyAuthRedirect = () => {
     return <Navigate to={`/auth/${id}/${token}`} replace />;
 };
 
+const ProtectedRoute = ({ user, pathname, loading, children }) => {
+    if (user.PolygonOnly && !polygonRouteAllowed(pathname, user.FrontierAvailable)) {
+        return <Navigate to="/t3" replace />;
+    }
+    if (loading) return <LoadingScreen message="Проверяем вход…" />;
+    return user.IsAuth ? children : <Navigate to="/notauth" replace />;
+};
+
 const AppRouter = observer(() => {
     const { user } = useContext(Context);
-    const location = useLocation();
+    const { pathname } = useLocation();
     const navigate = useNavigate();
     const [isChecking, setIsChecking] = useState(true);
     const [isInitialized, setIsInitialized] = useState(false);
     const [authError, setAuthError] = useState(false);
+    const authRequest = useRef(0);
+    const gameEnabled = isGameDraftEnabled();
+    const isPlayRoute = gameEnabled && pathname === GAME_DRAFT_ROUTE;
+    const isHelp = pathname === '/help';
+    const isAuthPath = pathname.startsWith('/auth/') || pathname.startsWith('/api/auth/');
+    const isPublicRoute = isPlayRoute || isHelp || isAuthPath ||
+        ['/notauth', '/auth', '/terms-and-privacy', '/'].includes(pathname);
 
     const clearAuthData = useCallback(() => {
         localStorage.removeItem('access_token');
@@ -56,7 +73,7 @@ const AppRouter = observer(() => {
         localStorage.removeItem('token_timestamp');
     }, []);
 
-    const verifyToken = useCallback(async (accessToken) => {
+    const verifyToken = useCallback(async () => {
         try {
             const response = await apiClient.get('/verify');
             return { valid: true, data: response.data };
@@ -66,41 +83,26 @@ const AppRouter = observer(() => {
     }, []);
 
     const checkAuth = useCallback(async () => {
+        const request = ++authRequest.current;
         setIsChecking(true);
         setAuthError(false);
         
         try {
-            const isAuthPath = location.pathname.startsWith('/auth/') ||
-                               location.pathname.startsWith('/api/auth/');
-            
-            if (isAuthPath || location.pathname === '/help') {
-                setIsChecking(false);
-                setIsInitialized(true);
-                return;
-            }
+            if (isAuthPath) return;
             
             const accessToken = localStorage.getItem('access_token');
             const userId = localStorage.getItem('id');
             
             if (!accessToken || !userId) {
                 user.setIsAuth(false);
-                
-                // Публичные маршруты: теперь включаем /notauth вместо /login
-                const isPublicRoute = location.pathname === '/notauth' ||
-                                     location.pathname === '/auth' ||
-                                     location.pathname === '/terms-and-privacy' ||
-                                     location.pathname === '/';
-                
                 if (!isPublicRoute) {
-                    navigate('/notauth');
+                    navigate('/notauth', {replace: true});
                 }
-                
-                setIsChecking(false);
-                setIsInitialized(true);
                 return;
             }
             
-            const verifyResult = await verifyToken(accessToken);
+            const verifyResult = await verifyToken();
+            if (request !== authRequest.current) return;
             
             if (verifyResult.connectionError) {
                 setAuthError(true);
@@ -111,54 +113,40 @@ const AppRouter = observer(() => {
                 const frontierAvailable = verifyResult.data?.frontier_access === true;
                 user.setPolygonOnly?.(polygonOnly);
                 user.setFrontierAccess?.(frontierAvailable, verifyResult.data?.frontier_admin === true);
-                if (!polygonOnly && window.location.hostname === 'test.adaliagame.ru' && sessionStorage.getItem('navyi_return') === '1') {
+                if (!isHelp && !polygonOnly && window.location.hostname === 'test.adaliagame.ru' && sessionStorage.getItem('navyi_return') === '1') {
                     sessionStorage.removeItem('navyi_return');
                     window.location.assign('/navyi/');
                     return;
                 }
                 user.setIsAuth(true);
                 user.setUser(parseInt(userId));
-                if (polygonOnly && !polygonRouteAllowed(location.pathname, frontierAvailable)) {
+                if (polygonOnly && !polygonRouteAllowed(pathname, frontierAvailable)) {
                     navigate('/t3', {replace: true});
                 }
             } else {
                 clearAuthData();
                 user.setIsAuth(false);
-                navigate('/notauth'); // было /login
+                if (!isPublicRoute) navigate('/notauth', {replace: true});
             }
         } catch (error) {
+            if (request !== authRequest.current) return;
             user.setIsAuth(false);
             
-            if (location.pathname !== '/notauth' && 
-                !location.pathname.startsWith('/auth/')) {
-                navigate('/notauth');
-            }
+            if (!isPublicRoute) navigate('/notauth', {replace: true});
         } finally {
-            setIsChecking(false);
-            setIsInitialized(true);
+            if (request === authRequest.current) {
+                setIsChecking(false);
+                setIsInitialized(true);
+            }
         }
-    }, [clearAuthData, location.pathname, navigate, user, verifyToken]);
+    }, [clearAuthData, isAuthPath, isHelp, isPublicRoute, navigate, pathname, user, verifyToken]);
 
     useEffect(() => {
         checkAuth();
+        return () => { authRequest.current += 1; };
     }, [checkAuth]);
 
-    const ProtectedRoute = ({ children }) => {
-        if (user.PolygonOnly && !polygonRouteAllowed(location.pathname, user.FrontierAvailable)) {
-            return <Navigate to="/t3" replace />;
-        }
-        if (isChecking && !isInitialized) {
-            return <LoadingScreen message="Проверяем вход…" />;
-        }
-        
-        if (!user.IsAuth) {
-            return <Navigate to="/notauth" replace />;
-        }
-
-        return children;
-    };
-
-    if (authError && location.pathname !== '/help') {
+    if (authError && !isHelp && !isPlayRoute) {
         return <div className="fantasy-paper p-4 text-center" role="alert">
             <h2>Не удалось подключиться</h2>
             <p>Вход сохранён. Проверьте связь и попробуйте ещё раз.</p>
@@ -169,13 +157,15 @@ const AppRouter = observer(() => {
     }
 
     // Если идёт проверка и мы не на публичном маршруте, показываем лоадер
-    if (isChecking && !location.pathname.startsWith('/auth/') && location.pathname !== '/notauth' && location.pathname !== '/help') {
+    if (isChecking && !isAuthPath && pathname !== '/notauth' && !isHelp && !(isPlayRoute && isInitialized)) {
         return <LoadingScreen message="Проверяем вход…" />;
     }
 
     return (
         <Suspense fallback={<LoadingScreen />}>
             <Routes>
+                {gameEnabled && <Route path={GAME_DRAFT_ROUTE}
+                    element={<GameDraft showCharacterLinks={user.IsAuth && !user.PolygonOnly} />} />}
                 {/* Публичные роуты */}
                 {publicRoutes.map(({ path, name }) => {                    
                     let Component;
@@ -229,7 +219,7 @@ const AppRouter = observer(() => {
                             key={path} 
                             path={path} 
                             element={
-                                <ProtectedRoute>
+                                <ProtectedRoute user={user} pathname={pathname} loading={isChecking && !isInitialized}>
                                     <Component />
                                 </ProtectedRoute>
                             } 

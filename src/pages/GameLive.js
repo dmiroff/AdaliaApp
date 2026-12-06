@@ -1,10 +1,12 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {Link} from 'react-router-dom';
 import api from '../http/apiClient';
 import GameDraftKeyboard from '../components/GameDraftKeyboard';
 import {normalizeKeyboard} from '../utils/gameDraftProtocol';
 import {mergeGameSnapshot,normalizeGameHistory} from '../utils/gameLiveHistory';
 import './GameDraft.css';
 import { dict_translator } from '../utils/Helpers';
+import {CHARACTER_QUESTS_ROUTE, INVENTORY_ROUTE, NOT_AUTH_ROUTE} from '../utils/constants';
 
 const freshId=()=>{
   if(window.crypto.randomUUID)return window.crypto.randomUUID();
@@ -61,7 +63,7 @@ function MessageImage({url,onLoad}){
   return <div ref={element} className="game-live-image">{src?<img className="game-draft-message__image" src={src} alt="Иллюстрация игрового события" onLoad={onLoad}/>:<span>{failed?'Картинка недоступна':'Загружаем иллюстрацию…'}</span>}</div>;
 }
 
-export default function GameLive(){
+export default function GameLive({showCharacterLinks = false}){
   const [data,setData]=useState(null),[error,setError]=useState(''),[commandError,setCommandError]=useState(''),[text,setText]=useState('');
   const [pending,setPending]=useState(null),[retry,setRetry]=useState(null),[loading,setLoading]=useState(true);
   const [showHistory,setShowHistory]=useState(false),[clock,setClock]=useState(Date.now());
@@ -167,6 +169,11 @@ export default function GameLive(){
   const messages=data?.messages || [];
   const currentMessage=[...messages].reverse().find(message=>message.role==='bot'&&message.keyboard) || [...messages].reverse().find(message=>message.role==='bot');
   const currentKeyboard=currentMessage?.keyboard?normalizeKeyboard(currentMessage.keyboard):null;
+  const replyKeyboard = data?.displayKeyboard ? normalizeKeyboard(data.displayKeyboard) : startupKeyboard;
+  const activeKeyboard = currentKeyboard?.inline ? currentKeyboard : replyKeyboard;
+  const hasRefresh = (!currentKeyboard?.inline || currentMessage.id === data?.displayRevision) &&
+      activeKeyboard.rows.some(row => row.some(button =>
+          button.kind === 'command' && button.command?.trim().toLocaleLowerCase('ru') === 'где я'));
   const lastBot=[...messages].reverse().find(message=>message.role==='bot');
   const restMatch=lastBot?.text?.match(/Вы начинаете отдых \((\d+) секунд\)/);
   const restLeft=restMatch?Math.max(0,Math.ceil((Number(lastBot.time)+Number(restMatch[1])*1000-clock)/1000)):0;
@@ -180,8 +187,13 @@ export default function GameLive(){
   const turnLog=battle && statusIndex>0?battle.text.slice(0,statusIndex).trim():'';
   const health=Number(combat?.current_health??player?.current_health)||0,maxHealth=Number(combat?.max_health??player?.max_health)||1;
   return <section className="game-draft game-live-mobile" aria-labelledby="game-live-title">
-    <header className="game-draft-heading"><div><h1 id="game-live-title">Игровой чат</h1></div><a className="game-draft-app-link" href="/inventory">К рюкзаку ↗</a></header>
-    {!authenticated?<div className="game-draft-banner"><strong>Войдите в приложение</strong><span>Откройте свою ссылку из бота, затем вернитесь в игровой чат.</span></div>:<>
+    <header className="game-draft-heading"><div><h1 id="game-live-title">Игровой чат</h1></div>
+      {authenticated&&showCharacterLinks&&<nav className="game-live-links" aria-label="Разделы персонажа">
+        <Link className="game-draft-app-link" to={CHARACTER_QUESTS_ROUTE}>Квесты</Link>
+        <Link className="game-draft-app-link" to={INVENTORY_ROUTE}>К рюкзаку</Link>
+      </nav>}
+    </header>
+    {!authenticated?<div className="game-draft-banner"><strong>Войдите в приложение</strong><Link to={NOT_AUTH_ROUTE}>Как получить ссылку для входа</Link></div>:<>
       <div className="game-draft-banner" role="status"><strong>{pending?.status==='running'?'Бот выполняет команду':data?(production?'Подключено к боту основы':'Подключено к боту зеркала'):'Подключаемся к боту'}</strong><span className="game-live-environment">{production ? 'Основа' : 'Зеркало'} · те же команды и действия, что в боте.</span></div>
       {error&&<div className="game-live-error" role="alert">{error}</div>}
       {(commandError||retry)&&<div className="game-live-error" role="alert">{commandError}{retry&&<button type="button" className="game-draft-action" disabled={sending.current} onClick={()=>deliver(retry)}>Проверить отправку</button>}</div>}
@@ -190,7 +202,6 @@ export default function GameLive(){
         <div className="game-draft-stats"><span>Здоровье <strong>{health}/{maxHealth}</strong></span><span>Монеты <strong>{player?.money??'—'}</strong></span></div>
         <div className="game-draft-health" role="progressbar" aria-label="Здоровье персонажа" aria-valuenow={Math.max(0,health)} aria-valuemin={0} aria-valuemax={maxHealth}><span style={{width:`${Math.max(0,Math.min(100,health/maxHealth*100))}%`}}/></div>
         <p className="game-draft-location">{dict_translator[player?.location] || player?.location}</p>{player?.in_fight&&<p className="game-draft-enemy">Вы в бою</p>}
-        <button type="button" className="game-draft-action mt-3" disabled={!data||!!pending||!!retry} onClick={()=>send('Где я')}>Обновить игровую клавиатуру</button>
       </aside><div className="game-draft-chat"><div className="game-draft-chat__heading"><span>{player?.in_fight?'Бой':'Сейчас'}</span><button className="game-history-toggle" type="button" aria-expanded={showHistory} onClick={()=>setShowHistory(value=>!value)}>{showHistory?'К текущему событию':'История сообщений'}</button></div>
         {!showHistory&&<section className="game-current-state" aria-label="Текущая ситуация">
           <div className="game-current-vitals"><strong>❤️ {health}/{maxHealth}</strong>{actionPoints!==null&&<strong>🏃 {actionPoints} ОД</strong>}{combat?.active_magic_slots!=null&&<strong>🔹 {combat.active_magic_slots} ОЗ</strong>}<em>{player?.name}</em></div>
@@ -208,7 +219,7 @@ export default function GameLive(){
             {message.image_url&&<MessageImage url={message.image_url} onLoad={scrollBottom}/>}<p>{messageText(message)}</p>
             {message.keyboard&&normalizeKeyboard(message.keyboard).inline&&<GameDraftKeyboard spellbook={data?.player?.spells} keyboard={normalizeKeyboard(message.keyboard)} revision={data.revision} sourceId={message.id} disabled={!!pending||!!retry||message.id!==data.displayRevision} onCommand={send}/>}
           </article>)}
-        </div><div className="game-draft-controls"><div className="game-controls-heading"><span>Действия бота</span><button type="button" className="game-history-toggle" disabled={!data||!!pending||!!retry} onClick={()=>send('Где я')}>Обновить ситуацию</button></div>{!currentKeyboard?.inline&&<GameDraftKeyboard spellbook={data?.player?.spells} compactCosts={!!player?.in_fight} keyboard={data?.displayKeyboard?normalizeKeyboard(data.displayKeyboard):startupKeyboard} revision={data?.revision} sourceId={data?.displayKeyboardSource} disabled={!data||!!pending||!!retry} onCommand={send}/>}
+        </div><div className="game-draft-controls"><div className="game-controls-heading"><span>Действия бота</span>{!hasRefresh&&<button type="button" className="game-history-toggle" disabled={!data||!!pending||!!retry} onClick={()=>send('Где я')}>Обновить ситуацию</button>}</div>{!currentKeyboard?.inline&&<GameDraftKeyboard spellbook={data?.player?.spells} compactCosts={!!player?.in_fight} keyboard={replyKeyboard} revision={data?.revision} sourceId={data?.displayKeyboardSource} disabled={!data||!!pending||!!retry} onCommand={send}/>}
           <details className="game-manual-command" open={!!text}><summary>Ввести команду вручную</summary><form className="game-draft-composer" onSubmit={e=>{e.preventDefault();send(text);}}><label className="visually-hidden" htmlFor="game-live-command">Команда боту</label><input id="game-live-command" value={text} maxLength={500} disabled={!data||!!pending||!!retry} autoComplete="off" placeholder="Введите команду боту…" onChange={e=>setText(e.target.value)}/><button type="submit" disabled={!data||!!pending||!!retry||!text.trim()}>Отправить</button></form></details>
         </div></div></div>
     </>}
