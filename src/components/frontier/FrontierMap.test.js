@@ -164,6 +164,35 @@ test('tapping selects a sector, dragging and pinching do not, and the same selec
  expect(api.post).not.toHaveBeenCalled();
 });
 
+test('the tactical map explains its sites and can refocus the selected sector after reset',async()=>{
+ const id='С060';
+ const strategy={sectors:[{id,owner:null,features:[{kind:'dungeon',name:'Пещера'}]}]};
+ const onSector=jest.fn();
+ function SelectableMap(){
+  const [sector,setSector]=React.useState('');
+  return <FrontierMap tactical polygon strategy={strategy} activeSector={sector}
+    onSector={value=>{onSector(value);setSector(value);}}/>;
+ }
+ await act(async()=>root.render(<SelectableMap/>));
+ const svg=container.querySelector('svg');
+ const legend=container.querySelector('[aria-label="Обозначения на карте"]');
+ expect(legend.closest('details')).toBeNull();
+ expect(legend.textContent).toContain('⛏Подземелье');
+ expect([...svg.querySelectorAll('text')].find(text=>text.querySelector('title')?.textContent==='Пещера').textContent).toBe('Пещера⛏');
+ const overview=svg.getAttribute('viewBox');
+ const search=container.querySelector('input[type="search"]');
+ await act(async()=>Simulate.change(search,{target:{value:'c060'}}));
+ await act(async()=>Simulate.submit(search.form));
+ expect(onSector).toHaveBeenCalledWith(id);
+ const focus=svg.getAttribute('viewBox');
+ expect(focus).not.toBe(overview);
+ await click('Вся область');
+ expect(svg.getAttribute('viewBox')).toBe(overview);
+ await click(`К сектору ${id}`);
+ expect(svg.getAttribute('viewBox')).toBe(focus);
+ expect(onSector).toHaveBeenCalledTimes(1);
+});
+
 test('opening a march on the tactical map keeps the map open and zooms to a chosen step',async()=>{
  const [from,next,target]=grid.sectors.map(sector=>sector.id);
  const strategy={guild_id:1,clock:1794000000,

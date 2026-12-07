@@ -13,6 +13,15 @@ import './FrontierWorkspace.css';
 const NEUTRAL='#808080';
 const mapStatus = {idle:'На стоянке', march:'В походе', garrison:'Гарнизон', battle:'В бою',
   moving:'В пути', held:'Остановлен', isolated:'Отрезан', convoy:'Сопровождает караван'};
+const featureSymbols={
+  castle:{symbol:'🏰',label:'Замок'},
+  abode:{symbol:'✦',label:'Обитель'},
+  dungeon:{symbol:'⛏',label:'Подземелье'}
+};
+const mapSymbols=[...Object.values(featureSymbols),
+  {symbol:'■',label:'Поселение'}, {symbol:'●',label:'Отряд'},
+  {symbol:'◆',label:'Караван'}, {symbol:'┄',label:'Маршрут'}
+];
 export const ownerColour=(owner,strategy)=>owner===null||owner===undefined?NEUTRAL:strategy?.guild_colours?.[owner]||strategy?.guilds?.find(g=>g.id===owner)?.colour||(owner===strategy?.guild_id?strategy.guild_colour:null)||`hsl(${(Number(owner)*137.508+20)%360} 65% 48%)`;
 const boundsFor=(points, map)=>{
   const xs=points.map(([x])=>x), ys=points.map(([,y])=>y);
@@ -52,7 +61,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
   const [view,setView]=useState(null),[labels,setLabels]=useState(false);
   const [ownership,setOwnership]=useState(true),[showRoutes,setShowRoutes]=useState(true);
   const [operationKey,setOperationKey]=useState(''),[sectorQuery,setSectorQuery]=useState('');
-  const svg=useRef(null),pointers=useRef(new Map()),gesture=useRef(null),viewRef=useRef(null);
+  const svg=useRef(null),viewport=useRef(null),pointers=useRef(new Map()),gesture=useRef(null),viewRef=useRef(null);
   const initialArmy=useRef(focusArmy),sectorSearch=useRef(null);
   const canSelect=!!onSector&&!state?.can_place;
   const showOperations=tactical&&!!strategy&&!state?.can_place;
@@ -84,7 +93,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     if(item.route)setShowRoutes(true);
     if(fit){
       fitOperation(item);
-      svg.current?.scrollIntoView?.({block:'nearest'});
+      viewport.current?.scrollIntoView?.({block:'nearest'});
     }
   },[fitOperation]);
   useEffect(()=>{
@@ -96,10 +105,10 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     }
   },[grid,operations,inspectOperation]);
   useEffect(()=>{
-    const canvas=svg.current;
-    if(panelOpen&&window.matchMedia?.('(max-width: 767.98px)').matches
-      &&canvas?.getBoundingClientRect().top>window.innerHeight/4){
-      canvas.scrollIntoView({block:'start'});
+    const map=viewport.current;
+    if(panelOpen&&window.matchMedia?.('(max-width: 850px)').matches
+      &&map?.getBoundingClientRect().top>window.innerHeight/4){
+      map.scrollIntoView({block:'start'});
     }
   },[panelOpen]);
   useEffect(()=>{
@@ -236,20 +245,25 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     if(path.length)updateView(boundsFor(path,overview));
   };
   const ToolButton=tactical?'button':Button;
-  const tools=<div className="frontier-tools" aria-label="Масштаб карты">
+  const tools=<div className="frontier-tools" role="group" aria-label="Навигация по карте">
       <ToolButton type="button" onClick={()=>zoom(.7)} aria-label="Приблизить карту">＋</ToolButton>
       <ToolButton type="button" onClick={()=>zoom(1.4)} aria-label="Отдалить карту">−</ToolButton>
       <ToolButton type="button" onClick={()=>updateView(null)}>Вся область</ToolButton>
       {!tactical&&strategy&&!polygon&&<Button onClick={()=>refreshStrategy().catch(e=>setError(e.response?.data?.detail||'Не удалось обновить владения.'))}>Обновить владения</Button>}
       {personalBase && <ToolButton type="button" onClick={()=>updateView(boundsFor([[personalBase.x,personalBase.y]],overview))}>К поселению</ToolButton>}
+      {canSelect&&activeSector&&<ToolButton type="button" className="frontier-map-locate-sector"
+        onClick={()=>centerOn(activeSector)}>К сектору {activeSector}</ToolButton>}
       {routes.length>0&&<ToolButton type="button" onClick={focusRoute}>К маршруту</ToolButton>}
       {!tactical&&<label><input type="checkbox" checked={labels} onChange={e=>setLabels(e.target.checked)}/> Номера секторов</label>}
   </div>;
-  const legend=<>
+  const symbols=strategy&&<ul className="frontier-map-symbols" aria-label="Обозначения на карте">
+    {mapSymbols.map(({symbol,label})=><li key={label}><span aria-hidden="true">{symbol}</span>{label}</li>)}
+  </ul>;
+  const colourLegend=<>
     <div className="frontier-legend">{grid.biomes.map(b=><span key={b.id}><i style={{background:b.colour}}/>{b.name}</span>)}</div>
-    {strategy&&<><p>Круги показывают отряды, ромбы — караваны. Пунктир отмечает оставшийся путь.</p><div className="frontier-legend" aria-label="Владельцы секторов"><span><i style={{background:NEUTRAL}}/>Защитники Обителей и Диких Земель</span>{[...(strategy.guild_id==null?[]:[{id:strategy.guild_id,name:strategy.guild_name}]),...(strategy.guilds||[])].filter(g=>g.id===strategy.guild_id||(strategy.sectors||[]).some(s=>s.owner===g.id)).map(g=><span key={g.id}><i style={{background:ownerColour(g.id,strategy)}}/>{g.name}</span>)}</div>{strategy.guild_colour&&isFrontierObservationHost()&&(!polygon||onPolygonColour)&&<GuildColourPicker data={strategy} onSaved={refreshStrategy} submit={onPolygonColour}/>}</>}
+    {strategy&&<><div className="frontier-legend" aria-label="Владельцы секторов"><span><i style={{background:NEUTRAL}}/>Защитники Обителей и Диких Земель</span>{[...(strategy.guild_id==null?[]:[{id:strategy.guild_id,name:strategy.guild_name}]),...(strategy.guilds||[])].filter(g=>g.id===strategy.guild_id||(strategy.sectors||[]).some(s=>s.owner===g.id)).map(g=><span key={g.id}><i style={{background:ownerColour(g.id,strategy)}}/>{g.name}</span>)}</div>{strategy.guild_colour&&isFrontierObservationHost()&&(!polygon||onPolygonColour)&&<GuildColourPicker data={strategy} onSaved={refreshStrategy} submit={onPolygonColour}/>}</>}
   </>;
-  const query=sectorQuery.toLocaleUpperCase('ru-RU').trim().replace(/\s/g,'');
+  const query=sectorQuery.toLocaleUpperCase('ru-RU').replace(/\s/g,'').replace(/^C/,'С');
   const matches=query?grid.sectors.filter(s=>s.id.includes(query)).slice(0,8):[];
   const preview=operation&&<OperationPreview item={operation} clock={strategy.clock} polygon={polygon}
     onClose={()=>setOperationKey('')} onLocate={centerOn} onFit={()=>inspectOperation(operation,true)}
@@ -285,14 +299,14 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
             {strategy&&<><label><input type="checkbox" checked={ownership} onChange={event=>setOwnership(event.target.checked)}/> Владения</label>
               <label><input type="checkbox" checked={showRoutes} onChange={event=>setShowRoutes(event.target.checked)}/> Маршруты</label></>}
             <label><input type="checkbox" checked={labels} onChange={event=>setLabels(event.target.checked)}/> Номера секторов</label>
-            <details><summary>Обозначения</summary>{legend}</details>
+            <details><summary>Цвета секторов</summary>{colourLegend}</details>
           </div>
         </details>
       </div>
     </div>:<>
       <h2>Западные Дикие Земли</h2>
       <p>{canSelect?'Нажмите на клетку, чтобы открыть её действия.':'Перетаскивайте карту и меняйте масштаб, чтобы рассмотреть границы.'}</p>
-      {tools}{legend}
+      {tools}{symbols}{colourLegend}
     </>}
     {error && <Alert variant="danger" role="alert">{error}</Alert>}{notice && <Alert variant="success" role="status">{notice}</Alert>}
     {state?.can_place ? <p><strong>{state.intent==='found'?'Основание поселения':'Выбор места поселения'}: {biome?.name}.</strong> Нажмите рядом с границей соседних секторов этого биома. Место выбирается один раз.</p> : state&&(!tactical||!state.position)&&<p>{state.reason}</p>}
@@ -307,9 +321,11 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
       </select>
     </details>}
     <div className={tactical?`frontier-tactical-layout${showOperations||sectorPanel?' frontier-tactical-layout--sidebar':''}`:sectorPanel?'frontier-map-layout frontier-map-layout--actions':'frontier-map-layout'}>
-    <div className={tactical?'frontier-map-viewport':undefined}>
+    <div ref={viewport} className={tactical?'frontier-map-viewport':undefined}>
+    {tactical&&tools}
     <svg ref={svg} viewBox={`${frame.x} ${frame.y} ${frame.w} ${frame.h}`} preserveAspectRatio="xMidYMid meet"
-      style={{aspectRatio:`${grid.width} / ${grid.height}`}} className="frontier-map-canvas" role={onArmy||showOperations?'group':'img'} aria-label="Секторы Диких Земель"
+      style={{aspectRatio:`${grid.width} / ${grid.height}`,touchAction:frame.w===overview.w?'pan-y':'none'}}
+      className="frontier-map-canvas" role={onArmy||showOperations?'group':'img'} aria-label="Секторы Диких Земель"
       data-frontier-selectable={canSelect?'true':undefined}
       onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}>
       <image href={`${process.env.PUBLIC_URL || ''}/maps/westlands-base.jpg`} width={grid.width} height={grid.height}/>
@@ -320,7 +336,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
       </g>
       {(strategy?.roads||[]).map(edge=>{const [a,b]=edge.split('|').map(id=>grid.sectors.find(s=>s.id===id));return a&&b?<line key={edge} x1={a.label[0]} y1={a.label[1]} x2={b.label[0]} y2={b.label[1]} stroke="#d6b256" strokeWidth="3" pointerEvents="none"/>:null;})}
       {activeSector&&<polygon points={grid.sectors.find(s=>s.id===activeSector)?.polygon.map(p=>p.join(',')).join(' ')}
-        fill="none" stroke="#fff4c7" strokeWidth="3" pointerEvents="none" vectorEffect="non-scaling-stroke"/>}
+        fill="#ffd88a33" stroke="#ffd88a" strokeWidth="3" pointerEvents="none" vectorEffect="non-scaling-stroke"/>}
       {showRoutes&&routes.map(order=>{
         const points=order.path.slice(order.step).map(id=>positions.get(id)).filter(Boolean);
         const row=operations.find(item=>item.route?.id===order.id);
@@ -339,8 +355,8 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
       })}
       {showRoutes&&next&&<circle cx={next[0]} cy={next[1]} r="11" fill="#ffd88a66" stroke="#fff4c7"
         strokeWidth="2" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}
-      {(strategy?.sectors||[]).flatMap(s=>{const cell=grid.sectors.find(c=>c.id===s.id);return cell?(s.features||[]).map((f,i)=><text key={s.id+':'+i} x={cell.label[0]+i*13} y={cell.label[1]} fontSize="16" pointerEvents="none"><title>{f.name}{f.sealed?' · запечатано':''}</title>{f.kind==='castle'?'🏰':f.kind==='abode'?'✦':'⛏'}</text>):[];})}
-      {(strategy?.bases||[]).map(base=><g key={base.guild_id} pointerEvents="none"><circle cx={base.x} cy={base.y} r="9" fill={ownerColour(base.guild_id,strategy)} stroke="#fff3cf" strokeWidth="2"/><title>{base.name}</title></g>)}
+      {(strategy?.sectors||[]).flatMap(s=>{const cell=grid.sectors.find(c=>c.id===s.id);return cell?(s.features||[]).map((f,i)=><text key={s.id+':'+i} x={cell.label[0]+i*13} y={cell.label[1]} fontSize="16" pointerEvents="none"><title>{f.name}{f.sealed?' · запечатано':''}</title>{featureSymbols[f.kind]?.symbol||'•'}</text>):[];})}
+      {(strategy?.bases||[]).map(base=><g key={base.guild_id} pointerEvents="none"><rect x={base.x-8} y={base.y-8} width="16" height="16" rx="2" fill={ownerColour(base.guild_id,strategy)} stroke="#fff3cf" strokeWidth="2"/><title>{base.name}</title></g>)}
       {markers.map(marker=>{
         const at=positions.get(marker.at);if(!at)return null;
         const stack=stacked.get(marker.at)||0;stacked.set(marker.at,stack+1);
@@ -371,10 +387,10 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
       {labels && grid.sectors.map(s=><text key={s.id} x={s.label[0]} y={s.label[1]} textAnchor="middle" className="frontier-sector-label">{s.id}</text>)}
       <circle cx={grid.fargos.x} cy={grid.fargos.y} r="8" fill="#8c3226" stroke="#fff" strokeWidth="2" pointerEvents="none"/>
       {!tactical&&<text x={grid.fargos.x+12} y={grid.fargos.y+18} className="frontier-city-label">Фаргос</text>}
-      {placed && <g aria-label="Поселение вашей гильдии" pointerEvents="none"><circle cx={placed.x} cy={placed.y} r="10" fill={strategy?ownerColour(strategy.guild_id,strategy):'#8c3226'} stroke="#fff3cf" strokeWidth="3"/><text x={placed.x+14} y={placed.y-12} className="frontier-city-label">{state.guild_name}</text></g>}
+      {placed && <g aria-label="Поселение вашей гильдии" pointerEvents="none"><rect x={placed.x-9} y={placed.y-9} width="18" height="18" rx="2" fill={strategy?ownerColour(strategy.guild_id,strategy):'#8c3226'} stroke="#fff3cf" strokeWidth="3"/><text x={placed.x+14} y={placed.y-12} className="frontier-city-label">{state.guild_name}</text></g>}
       {selected && <g aria-label="Выбранное место"><circle cx={selected.x} cy={selected.y} r="10" fill="#f6bd38" stroke="#35291a" strokeWidth="3"/><circle cx={selected.x} cy={selected.y} r="18" fill="none" stroke="#fff8dd" strokeWidth="2"/></g>}
     </svg>
-    {tactical&&tools}
+    {tactical&&symbols}
     </div>
     {tactical?<div className="frontier-tactical-sidebar">
       {preview||sectorPanel}

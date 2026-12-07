@@ -294,7 +294,7 @@
   margin: 0;
   padding: .45rem .6rem;
   gap: .3rem;
-  border-top: 1px solid var(--frontier-border);
+  border-bottom: 1px solid var(--frontier-border);
 }
 .frontier-map-viewport > .frontier-tools button {
   padding: .28rem .58rem;
@@ -306,6 +306,14 @@
   box-shadow: none;
 }
 .frontier-map-viewport > .frontier-tools button:is(:hover, :focus-visible) { background: #ebcf96; color: #162a36; }
+.frontier-map-viewport > .frontier-tools .frontier-map-locate-sector { border-color: var(--frontier-accent); }
+.frontier-map-viewport > .frontier-map-symbols {
+  margin: 0;
+  padding: .4rem .6rem;
+  border-top: 1px solid var(--frontier-border);
+  color: var(--frontier-ink);
+}
+.frontier-map-viewport > .frontier-map-symbols span { color: var(--frontier-accent); }
 .frontier-map-route-hit, .frontier-map-marker { cursor: pointer; }
 @media (prefers-reduced-motion: no-preference) {
   .frontier-highlighted-route { animation: frontier-route-direction .95s linear infinite; }
@@ -400,6 +408,8 @@
   text-shadow: none;
 }
 .frontier-tactical-map .frontier-sector-body .form-select { margin-top: .15rem; }
+.frontier-tactical-map .frontier-sector-yield { margin: .7rem 0 .35rem; }
+.frontier-tactical-map .frontier-sector-feature { margin: .35rem 0; }
 .frontier-tactical-map .frontier-sector-details { border-color: var(--frontier-border); }
 .frontier-operation-place { font-size: .94rem; font-weight: 650; overflow-wrap: anywhere; }
 .frontier-operation-place span { color: var(--frontier-accent); padding: 0 .25rem; }
@@ -522,7 +532,7 @@
 @media (max-width: 850px) {
   .frontier-tactical-layout--sidebar { grid-template-columns: minmax(0, 1fr); }
   .frontier-tactical-sidebar { max-height: none; border-left: 0; border-top: 1px solid var(--frontier-border); }
-  .frontier-workspace .frontier-tactical-map .frontier-map-canvas {
+  .frontier-workspace .frontier-map-viewport {
     scroll-margin-top: 4.5rem;
   }
   .frontier-tactical-map .frontier-sector-panel {
@@ -547,6 +557,7 @@
 @media (max-width: 540px) {
   .frontier-region-tabs { width: 100%; }
   .frontier-region-tabs button { flex: 1 1 0; min-height: 44px; }
+  .frontier-map-toolbar h3 { display: none; }
   .frontier-map-controls { width: 100%; justify-content: space-between; }
   .frontier-map-popover-body { left: 0; right: auto; }
   .frontier-map-controls .frontier-map-popover:last-child .frontier-map-popover-body { left: auto; right: 0; }

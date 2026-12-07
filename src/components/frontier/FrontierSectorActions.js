@@ -5,17 +5,18 @@ export const marchActions={
   capture:'Захватить сектор', raid:'Совершить набег', reinforce:'Усилить гарнизон', siege:'Осадить замок'
 };
 
-function attackCondition(data, owner){
+function attackCondition(data, owner, castle=false){
   if(owner===null)return '';
-  if(owner===data.guild_id)return 'Сектор принадлежит вашей гильдии.';
+  if(owner===data.guild_id)return `${castle?'Замок':'Сектор'} принадлежит вашей гильдии.`;
   const treaties=(data.treaties||[]).filter(t=>t.guilds.includes(owner));
   if(treaties.some(t=>
     (['nap','alliance'].includes(t.kind)&&(t.status==='active'||t.break_until>data.clock))
     || (t.kind==='truce'&&t.expires>data.clock)
-  ))return 'Договор с владельцем запрещает нападение.';
+  ))return castle?'Договор с владельцем замка запрещает осаду.':'Договор с владельцем запрещает нападение.';
   const war=(data.wars||[]).some(w=>w.status==='active'&&
     w.sides.some((side,i)=>side.includes(data.guild_id)&&w.sides[1-i].includes(owner)));
-  return war?'':'Для нападения нужна война с владельцем.';
+  if(war)return '';
+  return castle?'Для осады нужна война с владельцем замка.':'Для нападения нужна война с владельцем.';
 }
 
 function marchOptions(data, sector){
@@ -28,8 +29,10 @@ function marchOptions(data, sector){
   const reason=attackCondition(data,sector.owner);
   if(!reason)moves.push('capture','raid');
   const castle=sector.features?.find(f=>f.kind==='castle');
-  if(castle&&!castle.legacy_siege&&!attackCondition(data,castle.owner))moves.push('siege');
-  return {moves,reason:moves.length?'':reason};
+  if(!castle)return {moves,reason:moves.length?'':reason};
+  const siegeReason=castle.legacy_siege?'На замок уже назначена осада.':attackCondition(data,castle.owner,true);
+  if(!siegeReason)moves.push('siege');
+  return {moves,reason:siegeReason};
 }
 
 export function FrontierSectorPanel({sector, brief, onClose, children}){

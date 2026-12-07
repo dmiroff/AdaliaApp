@@ -157,14 +157,16 @@ export default function FrontierCommand({polygon=null}){
     onArmy={setArmy} onInspectArmy={openArmy} order={order} disabled={busy||!!pending}
     onFormArmy={()=>{setFormFromMap(true);setTab('armies');}} onClose={()=>selectSector('')}
     formatTime={when} formatArmy={locationName}>
+    {Object.values(selected?.daily||{}).some(amount=>amount>0)&&<p className="frontier-sector-yield">
+      <strong>Добыча за сутки</strong> <Cargo values={selected.daily}/>
+    </p>}
+    {selected?.features?.map(f=><p className="frontier-sector-feature" key={f.code||f.name}>
+      {f.name}{f.sealed?' · вход запечатан':''}{f.kind==='castle'?` · ${f.owner===null?'Дикие Земли':guild(f.owner)}`:''}
+    </p>)}
     {selected&&<details className="frontier-sector-details">
       <summary>{selected.owner===data.guild_id&&manage?'Резерв и постройки':'Сведения о секторе'}</summary>
       <p>Разведка {when(selected.observed_at)}. Аванпост {selected.outpost||0}/3.</p>
-      <p>Добыча за сутки <Cargo values={selected.daily}/></p>
       <p>Местный склад <Cargo values={selected.stock}/></p>
-      {selected.features?.map(f=><p key={f.code||f.name}>
-        {f.name}{f.sealed?' · вход запечатан':''}{f.kind==='castle'?` · ${f.owner===null?'Дикие Земли':guild(f.owner)}`:''}
-      </p>)}
       {Object.keys(selected.defenders||{}).length>0&&<p>
         Защитники {Object.entries(selected.defenders).map(([id,count])=>`${data.unit_names[id]||id} × ${count}`).join(', ')}
       </p>}

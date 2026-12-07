@@ -84,6 +84,18 @@
 .frontier-map-canvas [data-frontier-army] { cursor: pointer; }
 .frontier-map-canvas [data-frontier-army]:hover circle,
 .frontier-map-canvas [data-frontier-army]:focus-visible circle { stroke: #fff; stroke-width: 3; }
+.frontier-map-symbols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  margin: .5rem 0;
+  padding: 0;
+  list-style: none;
+  font-size: .875rem;
+}
+.frontier-map-symbols li { display: flex; align-items: center; gap: .25rem; }
+.frontier-map-symbols li span { width: 1.15rem; text-align: center; }
+
 .frontier-sector-details { margin-top: .75rem; }
 .frontier-sector-details .frontier-command-fields label { min-width: min(10rem, 100%); }
 

@@ -43,6 +43,34 @@ test('selecting a sector offers scouting and retains the tile when the route app
  expect(panel.textContent).toContain('Разведка → Л050');
 });
 
+test('a neutral castle can be targeted by one army and its sector yield is visible without expanding details',async()=>{
+ api.get.mockResolvedValue({data:{...fixture,
+  sectors:[{id:'Л050',owner:null,daily:{food:30},features:[{kind:'castle',name:'Твердыня',owner:null}]}],
+  armies:[{id:'a1',name:'Дозор',at:'Л049',status:'idle',units:{39:10}}]
+ }});
+ await render();
+ await click('Выбрать Л050');
+ const panel=container.querySelector('[aria-label="Действия с сектором"]');
+ expect(panel.querySelector('.frontier-sector-yield').textContent).toContain('Добыча за сутки Провиант: 30');
+ expect(panel.querySelector('.frontier-sector-feature').textContent).toContain('Твердыня');
+ await click('Отправить отряд');
+ expect(panel.querySelector('option[value="siege"]').textContent).toBe('Осадить замок');
+});
+
+test('an enemy castle reports why siege is unavailable even when the sector can be attacked',async()=>{
+ api.get.mockResolvedValue({data:{...fixture,
+  sectors:[{id:'Л050',owner:null,features:[{kind:'castle',name:'Твердыня',owner:1}]}],
+  armies:[{id:'a1',name:'Дозор',at:'Л049',status:'idle',units:{39:10}}]
+ }});
+ await render();
+ await click('Выбрать Л050');
+ const panel=container.querySelector('[aria-label="Действия с сектором"]');
+ expect(panel.textContent).toContain('Для осады нужна война с владельцем замка.');
+ await click('Отправить отряд');
+ expect(panel.querySelector('option[value="siege"]')).toBeNull();
+ expect(panel.querySelector('option[value="capture"]')).toBeTruthy();
+});
+
 test('the dispatched army stays selected and shows its march in the army list',async()=>{
  const ready={...fixture,sectors:[{id:'Л051',owner:0,outpost:0,daily:{},stock:{}}],
   armies:[
