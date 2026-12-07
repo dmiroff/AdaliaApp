@@ -10,7 +10,7 @@ const bookHref = '/help-books/adalia-class-book.pdf';
 const tiers = {
   t1: { label: 'Т1', description: 'Начальные классы, доступные при создании персонажа.', classes: t1Classes },
   t2: { label: 'Т2', description: 'Задания на специализацию Т2 доступны у тренера с 10-го уровня.', classes: t2Guide.classes },
-  t3: { label: 'Т3', description: 'Испытания Т3 открываются на зеркале с 80-го уровня.', classes: t3Guide.classes },
+  t3: { label: 'Т3', description: 'Испытания Т3 доступны с 80-го уровня у наставников.', classes: t3Guide.classes },
 };
 
 export const classGuideTopics = Object.entries(tiers).flatMap(([tier, group]) =>
