@@ -1,3 +1,6 @@
+export const SPELL_BOOK_PRODUCT_ID = 32;
+export const SPELL_BOOK_PRICE = 200;
+
 export const ELEMENTS = [
  ['fire','🔥 Огонь'],['ice','❄️ Лёд'],['electric','⚡ Молния'],['wind','💨 Ветер'],
  ['stone','🪨 Камень'],['power','👑 Власть'],['sound','🎵 Звук'],['life','🌿 Жизнь'],

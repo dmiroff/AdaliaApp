@@ -2,6 +2,7 @@ import React, { useState, useContext, useEffect, useRef, useCallback } from 'rea
 import ItemFilters from './ItemFilters';
 import {emptyBrowse, productFields, productSorts} from '../utils/itemBrowseFields';
 import {browseLocalItems, itemFilterOptions} from '../utils/localItemBrowse';
+import { SPELL_BOOK_PRICE, SPELL_BOOK_PRODUCT_ID } from '../utils/spellBook';
 import { observer } from "mobx-react-lite";
 import { Row, Col, Card, Button, Badge, Alert, Modal, Spinner, Form, Tabs, Tab } from "react-bootstrap";
 import { Context } from "../index";
@@ -140,6 +141,17 @@ const DonationTab = observer(() => {
 
   // Список товаров с категориями
   const donationProducts = [
+    {
+      id: SPELL_BOOK_PRODUCT_ID,
+      name: "📖 Книга заклинаний",
+      description: "Записывайте именованные наборы и восстанавливайте их после сброса заклинаний",
+      price: SPELL_BOOK_PRICE,
+      currency: "💎",
+      features: ["Разовая покупка", "Восстановление с проверкой изученных знаков", "Сортировка в разделе «Персонаж → Магия»"],
+      purchased: playerData?.upgrades?.includes("Книга заклинаний") || false,
+      type: "permanent",
+      category: "premium"
+    },
     {
       id: 31,
       name: "🎒 Подсумок для зелий",
