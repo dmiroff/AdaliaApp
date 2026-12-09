@@ -4,6 +4,8 @@ import { act, Simulate } from 'react-dom/test-utils';
 import { MemoryRouter } from 'react-router-dom';
 import Help from './Help';
 import data from '../../public/help-data.json';
+import t3Guide from '../data/t3ClassGuide.json';
+import t3Descriptions from '../data/t3ClassDescriptions.json';
 
 let container;
 let root;
@@ -137,6 +139,31 @@ test('the Rogue card shows the miss and damage changes for both saves', async ()
   expect(inCombat).toContain('30% дополнительного шанса промаха оружием');
   expect(inCombat).toContain('снижает основной физический урон на 20%');
   expect(inCombat).toContain('шанс промаха 15%, снижение урона 10%');
+});
+
+test('public T3 cards expose their full mirror descriptions on demand', async () => {
+  expect(Object.keys(t3Descriptions)).toEqual(t3Guide.classes.map(({ name }) => name));
+
+  const query = new URLSearchParams({ tier: 't3', class: 'Ловкач' });
+  await mount(`/help?${query}#дерево-классов`);
+  const card = container.querySelector('.class-guide__card[open]');
+  const description = card.querySelector('.class-guide__description');
+  const toggle = description.querySelector('summary');
+  expect(description.open).toBe(false);
+  expect(toggle.querySelector('.class-guide__description-show').textContent).toBe('Показать полное описание');
+
+  act(() => toggle.click());
+  expect(description.open).toBe(true);
+  const text = description.querySelector('.class-guide__description-text').textContent;
+  expect(text).toBe(t3Descriptions['Ловкач']);
+  expect(text).toContain('30% дополнительного шанса промаха');
+  expect(text).toContain('Приёмы');
+  expect(text).toContain('Таланты');
+
+  act(() => toggle.click());
+  expect(description.open).toBe(false);
+  expect(card.open).toBe(true);
+  expect(global.fetch).not.toHaveBeenCalled();
 });
 
 test('Oathbreaker is absent from the public T3 catalogue and the Paladin branch', async () => {

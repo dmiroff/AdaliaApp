@@ -193,7 +193,7 @@
   border-color: #ae9064;
 }
 
-.class-guide__card summary {
+.class-guide__card > summary {
   display: block;
   border-radius: 7px;
   cursor: pointer;
@@ -221,12 +221,12 @@
   padding: 15px 44px 15px 16px;
 }
 
-.class-guide__card summary::-webkit-details-marker {
+.class-guide__card > summary::-webkit-details-marker {
   display: none;
 }
 
-.class-guide__card summary:hover,
-.class-guide__card[open] summary {
+.class-guide__card > summary:hover,
+.class-guide__card[open] > summary {
   background: #f9efd9;
 }
 
@@ -251,7 +251,7 @@
 .class-guide__tiers button:focus-visible,
 .class-guide__continue:focus-visible,
 .class-guide__origin select:focus-visible,
-.class-guide__card summary:focus-visible {
+.class-guide__card > summary:focus-visible {
   outline: 2px solid var(--help-gold);
   outline-offset: 2px;
 }
@@ -320,8 +320,29 @@
   color: #432b14;
 }
 
+.class-guide__description > summary {
+  list-style: none;
+}
+
+.class-guide__description > summary::-webkit-details-marker {
+  display: none;
+}
+
+.class-guide__description[open] .class-guide__description-show,
+.class-guide__description:not([open]) .class-guide__description-hide {
+  display: none;
+}
+
+.class-guide__details .class-guide__description-text {
+  margin: 4px 0 8px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid #d3c09e;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 @media (min-width: 768px) {
-  .class-guide__tree .class-guide__card summary {
+  .class-guide__tree .class-guide__card > summary {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     align-items: center;

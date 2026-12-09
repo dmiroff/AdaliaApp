@@ -34,3 +34,13 @@ python3 -m unittest discover -s scripts -p test_game_help_export.py -v
 `docs/help/help-audit.md` в репозитории бота. Не править одновременно старую
 таблицу заклинаний из статьи ВК и новую: актуальный каталог строится из
 `Data_sources/Magic.py`.
+
+## Полные описания классов Т3
+
+После изменения классов Т3 выгрузить описания из той же версии `pythonProject1_mirror`,
+которая используется полигоном. Скрипт обновляет `src/data/t3ClassDescriptions.json`
+для классов из публичного справочника. Флаг `--check` сверяет готовую выгрузку.
+
+```sh
+python3 scripts/export-t3-class-descriptions.py /path/to/VkBotGame/pythonProject1_mirror
+```

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import t1Classes from '../data/t1ClassGuide.json';
 import t2Guide from '../data/t2ClassGuide.json';
 import t3Guide from '../data/t3ClassGuide.json';
+import t3Descriptions from '../data/t3ClassDescriptions.json';
 import { helpHref } from '../utils/gameHelp';
 import './ClassGuide.css';
 
@@ -87,6 +88,7 @@ export default function ClassGuide({ contentRef, initialTier, selectedClass }) {
           {paths.map(({ name, parents = [], pathNote, summary, play, health, healthPerLevel, spellSlots }) => {
             const otherParent = parent && parents.find(origin => origin !== parent);
             const artName = encodeURIComponent(name);
+            const fullDescription = tier === 't3' ? t3Descriptions[name] : null;
             return (
               <li key={name}>
                 <details className="class-guide__card" open={name === selectedClass || undefined}
@@ -109,6 +111,15 @@ export default function ClassGuide({ contentRef, initialTier, selectedClass }) {
                     </dl>}
                     <h3>В бою</h3>
                     <p>{play}</p>
+                    {fullDescription && (
+                      <details className="class-guide__description">
+                        <summary className="class-guide__continue">
+                          <span className="class-guide__description-show">Показать полное описание</span>
+                          <span className="class-guide__description-hide">Скрыть полное описание</span>
+                        </summary>
+                        <p className="class-guide__description-text">{fullDescription}</p>
+                      </details>
+                    )}
                     <div className="class-guide__actions">
                       {nextTier && <button type="button" className="class-guide__continue"
                         onClick={() => openPath(name)}>Посмотреть ветки {tiers[nextTier].label}</button>}
