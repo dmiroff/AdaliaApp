@@ -125,6 +125,20 @@ test('the public tree switches from a starting class to T2 and follows its T3 pa
   expect(origin().value).toBe('Жрец');
 });
 
+
+test('the Rogue card shows the miss and damage changes for both saves', async () => {
+  await mount('/help#дерево-классов');
+  const t3 = [...container.querySelectorAll('.class-guide__tiers button')].find(button => button.textContent === 'Т3');
+  act(() => t3.click());
+  act(() => Simulate.change(container.querySelector('#class-guide-parent'), { target: { value: 'Расхититель' } }));
+  const rogue = [...container.querySelectorAll('.class-guide__card')]
+    .find(card => card.querySelector('strong').textContent === 'Ловкач');
+  const inCombat = rogue.querySelector('.class-guide__details p').textContent;
+  expect(inCombat).toContain('30% дополнительного шанса промаха оружием');
+  expect(inCombat).toContain('снижает основной физический урон на 20%');
+  expect(inCombat).toContain('шанс промаха 15%, снижение урона 10%');
+});
+
 test('Oathbreaker is absent from the public T3 catalogue and the Paladin branch', async () => {
   await mount('/help#дерево-классов');
   const t3 = [...container.querySelectorAll('.class-guide__tiers button')].find(button => button.textContent === 'Т3');
