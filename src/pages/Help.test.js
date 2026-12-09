@@ -89,6 +89,24 @@ test('search finds the T3 walkthrough and opens a visible class directly', async
   expect(container.querySelector('.class-guide__card[open] strong').textContent).toBe(className);
 });
 
+test('Archmage is searchable and available from the Power Adept branch with the full elemental cycle', async () => {
+  await mount();
+  const search = container.querySelector('input[type="search"]');
+  act(() => Simulate.change(search, { target: { value: 'архимаг' } }));
+  const result = [...container.querySelectorAll('.help-index a')]
+    .find(link => link.querySelector('span')?.textContent === 'Архимаг Власти');
+  act(() => result.click());
+  expect(container.querySelector('.class-guide__card[open] strong').textContent).toBe('Архимаг Власти');
+
+  const origin = container.querySelector('#class-guide-parent');
+  act(() => Simulate.change(origin, { target: { value: 'Адепт Власти' } }));
+  const card = [...container.querySelectorAll('.class-guide__card')]
+    .find(entry => entry.querySelector('strong').textContent === 'Архимаг Власти');
+  expect(card.textContent).toContain('Круг без трона');
+  expect(card.querySelector('.class-guide__description-text').textContent)
+    .toContain('Молния → Огонь → Власть → Камень → Лёд → Ветер → Звук → Молния');
+});
+
 test('the public tree switches from a starting class to T2 and follows its T3 paths', async () => {
   await mount('/help#дерево-классов');
   expect(global.fetch).not.toHaveBeenCalled();
