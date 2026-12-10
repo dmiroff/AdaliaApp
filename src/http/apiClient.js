@@ -48,6 +48,11 @@ const refreshSession = session => {
 };
 
 apiClient.interceptors.response.use(response => {
+  if (response.status === 200 && response.data?.status === 200 && response.config?.onPurchaseReceipt) {
+    // A confirmed purchase can settle its captured order even after account switch/unmount.
+    // Receipt bookkeeping must not turn a completed payment into a failed financial request.
+    try {response.config.onPurchaseReceipt();} catch { /* The same UUID remains safe to replay. */ }
+  }
   if (response.config?._session && !isSessionCurrent(response.config._session)) throw cancelled();
   return response;
 }, async error => {

@@ -67,7 +67,7 @@ test('200 daleon rename asks for a new name and refreshes name and balance after
   GetDataById.mockResolvedValue({ data: updated });
   premiumPurchase.mockResolvedValue({ status: 200, message: 'Ваш новый ник: Снежный Кот', data: updated });
   await click(confirm());
-  expect(premiumPurchase).toHaveBeenCalledWith(29, null, 1, { new_name: 'Снежный Кот' }, {requestId: expect.any(String)});
+  expect(premiumPurchase).toHaveBeenCalledWith(29, null, 1, { new_name: 'Снежный Кот' }, expect.objectContaining({requestId: expect.any(String)}));
   expect(user.setPlayer).toHaveBeenLastCalledWith(updated);
   expect(container.textContent).toContain('Ваш новый ник: Снежный Кот');
   expect(container.textContent).toContain('300');

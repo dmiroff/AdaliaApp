@@ -609,13 +609,13 @@ const DonationTab = observer(() => {
     let order;
     try {
       order = purchaseOrder(ownerId, product.id, duration, count, extra);
-      const result = await premiumPurchase(product.id, duration, count, extra, {requestId: order.requestId});
+      const result = await premiumPurchase(product.id, duration, count, extra, {requestId: order.requestId, order});
+      // The persisted order outlives this screen. Only UI/store updates depend on current().
+      if (result.status === 200) completePurchaseOrder(order);
       if (!current()) return;
       if (result.status !== 200) {
-        if (result.status >= 400 && result.status < 500) completePurchaseOrder(order);
         setError(result.detail || result.message || 'Ошибка при покупке'); return;
       }
-      completePurchaseOrder(order);
       const message = product.type === 'rename' ? result.message || `Ваш новый ник: ${result.data?.name || newName}`
         : product.type === 'consumable' ? `Покупка "${product.name}" x${count} успешна!`
         : product.requiresSelection ? `Заказ "${product.name}" отправлен! Администратор свяжется с вами.`
@@ -626,8 +626,8 @@ const DonationTab = observer(() => {
       if (user.updatePlayerData) user.updatePlayerData();
       await fetchPlayer();
     } catch (err) {
-      if (!current()) return;
       if (order && err.definitive) completePurchaseOrder(order);
+      if (!current()) return;
       setError(err.message || 'Ошибка при выполнении покупки');
     } finally {
       if (current()) {purchaseInFlight.current = false; setPurchasing(false);}

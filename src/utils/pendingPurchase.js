@@ -24,9 +24,14 @@ export const purchaseOrder = (ownerId, productId, duration, quantity, extra) => 
     return {fingerprint, requestId: orders[fingerprint]};
 };
 export const completePurchaseOrder = order => {
-    const orders = read();
-    if (orders[order.fingerprint] === order.requestId) {
-        delete orders[order.fingerprint];
-        localStorage.setItem(storageKey, JSON.stringify(orders));
-    }
+    // The server already completed the operation. Failed cleanup keeps its UUID for replay.
+    try {
+        const orders = read();
+        if (orders[order.fingerprint] === order.requestId) {
+            delete orders[order.fingerprint];
+            localStorage.setItem(storageKey, JSON.stringify(orders));
+            return true;
+        }
+    } catch {return false;}
+    return false;
 };

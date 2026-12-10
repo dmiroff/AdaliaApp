@@ -1,4 +1,5 @@
 import apiClient from "./apiClient";
+import {completePurchaseOrder} from '../utils/pendingPurchase';
 
 export const premiumPurchase = async (productId, durationDays = null, quantity = 1, extraData = {}, options = {}) => {
   const requestData = {product_id: productId,
@@ -8,7 +9,14 @@ export const premiumPurchase = async (productId, durationDays = null, quantity =
     ...(typeof extraData.new_name === 'string' && {new_name: extraData.new_name}),
     ...(options.requestId && {request_id: options.requestId})};
   try {
-    const response = await apiClient.post('/premium-purchase', requestData);
+    // Capture the original owner-scoped order, never the identity current when the reply arrives.
+    const receiptOrder = [3, 4, 5, 23].includes(productId) && options.requestId &&
+      typeof options.order?.fingerprint === 'string' && options.order.requestId === options.requestId
+      ? {fingerprint: options.order.fingerprint, requestId: options.requestId} : null;
+    const config = receiptOrder ? {onPurchaseReceipt: () => completePurchaseOrder(receiptOrder)} : null;
+    const response = config
+      ? await apiClient.post('/premium-purchase', requestData, config)
+      : await apiClient.post('/premium-purchase', requestData);
     return response.data;
   } catch (error) {
     const status = error.response?.status;
