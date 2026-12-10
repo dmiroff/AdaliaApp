@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../http/apiClient';
 import './PlayerEvents.css';
 
@@ -139,45 +139,80 @@ export default function PlayerEvents() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
-    // Retain keys after a lost response; explicit subsequent actions get new keys.
-    const [pending, setPending] = useState(null);
-    const load = useCallback(async () => {
-        const response = await api.get('/player-events', {params: {closed}});
-        setState(response.data);
-        if (selected) {
-            const detail = await api.get(`/player-events/${selected.id}`);
-            setSelected(detail.data);
+    const pending = useRef(null);
+    const busyRef = useRef(false);
+    const live = useRef(false);
+    const selectedRef = useRef(null);
+    const generation = useRef(0);
+    const reads = useRef(0);
+    const selectedId = selected?.id;
+    const load = useCallback(async (silent = false) => {
+        if (busyRef.current) return;
+        const view = generation.current;
+        const request = ++reads.current;
+        const id = selectedRef.current?.id;
+        const current = () => live.current && view === generation.current && request === reads.current;
+        if (!silent) setLoading(true);
+        try {
+            const response = await api.get('/player-events', {params: {closed}});
+            if (!current()) return;
+            setState(response.data);
+            if (id) {
+                const detail = await api.get(`/player-events/${id}`);
+                if (!current() || selectedRef.current?.id !== id || detail.data.id !== id) return;
+                selectedRef.current = detail.data;
+                setSelected(detail.data);
+            }
+            if (current()) setError('');
+        } catch (e) {
+            if (current() && !silent) setError(errorMessage(e));
+        } finally {
+            if (current()) setLoading(false);
         }
-    }, [closed, selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [closed]);
     useEffect(() => {
-        let live = true;
-        setLoading(true);
-        load().catch(e => {if (live) setError(errorMessage(e));}).finally(() => {if (live) setLoading(false);});
-        const timer = setInterval(() => {load().catch(() => {});}, 15000);
-        return () => {live = false; clearInterval(timer);};
-    }, [load]);
+        live.current = true;
+        load();
+        const timer = setInterval(() => load(true), 15000);
+        return () => {live.current = false; generation.current += 1; clearInterval(timer);};
+    }, [load, selectedId]);
+    const choose = event => {
+        if (busyRef.current) return;
+        generation.current += 1;
+        selectedRef.current = event;
+        setSelected(event);
+        setShowCreate(false);
+        setError(''); setNotice('');
+    };
     const mutate = async (path, body) => {
-        if (busy) return;
+        if (busyRef.current) return;
+        busyRef.current = true;
+        const view = ++generation.current; // Invalidate every pre-mutation list/detail request.
+        const current = () => live.current && view === generation.current;
         const fingerprint = JSON.stringify({path, body});
-        const requestId = pending?.fingerprint === fingerprint ? pending.requestId : key();
-        setPending({fingerprint, requestId});
-        setBusy(true); setError(''); setNotice('');
+        const requestId = pending.current?.fingerprint === fingerprint ? pending.current.requestId : key();
+        pending.current = {fingerprint, requestId};
+        setBusy(true); setError(''); setNotice(''); setLoading(false);
         try {
             const response = await api.post(path, {...body, request_id: requestId});
-            setSelected(response.data); setShowCreate(false); setPending(null);
+            if (!current()) return;
+            selectedRef.current = response.data;
+            setSelected(response.data); setShowCreate(false); pending.current = null;
             setNotice('Сохранено');
-            await load();
-        } catch (e) {setError(errorMessage(e));}
-        finally {setBusy(false);}
+            busyRef.current = false;
+            setBusy(false);
+            await load(true);
+        } catch (e) {if (current()) setError(errorMessage(e));}
+        finally {if (current()) {busyRef.current = false; setBusy(false);}}
     };
     return <main className="container player-events-page">
         <header className="fantasy-paper player-event-intro"><h1>Ивенты игроков</h1><p>Соревнуйтесь по правилам игроков, зарабатывайте очки и получайте призы организатора.</p>
         <p>Ваше золото: {state.money.toLocaleString('ru-RU')}</p>
-        <div className="player-event-toolbar"><button className="fantasy-btn" disabled={busy} onClick={() => {setShowCreate(!showCreate); setSelected(null);}}>Создать ивент</button><button disabled={busy} onClick={() => load().catch(e => setError(errorMessage(e)))}>Обновить</button><label><input type="checkbox" checked={closed} onChange={e => setClosed(e.target.checked)}/> Включая завершённые</label></div></header>
+        <div className="player-event-toolbar"><button className="fantasy-btn" disabled={busy} onClick={() => {choose(null); setShowCreate(!showCreate);}}>Создать ивент</button><button disabled={busy} onClick={() => load()}>Обновить</button><label><input type="checkbox" checked={closed} disabled={busy} onChange={e => {generation.current += 1; setClosed(e.target.checked);}}/> Включая завершённые</label></div></header>
         {error && <p role="alert" className="player-event-error">{error}</p>}{notice && <p role="status">{notice}</p>}
         {loading && <p role="status">Загрузка ивентов…</p>}
         {showCreate && <EventForm busy={busy} money={state.money} onCreate={body => mutate('/player-events', body)}/>}
-        <div className="player-events-grid">{state.events.map(event => <button className="fantasy-paper player-event-card" key={event.id} disabled={busy} onClick={() => {setSelected(event); setShowCreate(false);}}><strong>{event.title}</strong><span>{statusNames[event.status]} · {event.host_name}</span><span>{new Date(event.starts_at*1000).toLocaleString('ru-RU')}</span><span>{Object.keys(event.participants).length}/{event.limit} участников · призы {event.prizes.join(', ')} золота</span></button>)}</div>
+        <div className="player-events-grid">{state.events.map(event => <button className="fantasy-paper player-event-card" key={event.id} disabled={busy} onClick={() => choose(event)}><strong>{event.title}</strong><span>{statusNames[event.status]} · {event.host_name}</span><span>{new Date(event.starts_at*1000).toLocaleString('ru-RU')}</span><span>{Object.keys(event.participants).length}/{event.limit} участников · призы {event.prizes.join(', ')} золота</span></button>)}</div>
         {!loading && !state.events.length && <p>Сейчас нет ивентов. Создайте первый!</p>}
         {selected && !showCreate && <EventDetails key={selected.id} event={selected} viewer={state.player_id} busy={busy} act={(action, body = {}) => mutate(`/player-events/${selected.id}/${action}`, body)}/>}
     </main>;

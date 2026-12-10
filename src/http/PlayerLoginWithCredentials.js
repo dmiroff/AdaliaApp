@@ -1,53 +1,18 @@
-import { SERVER_APP_API_URL } from "../utils/constants";
-import {$authHost} from '../http/index';
+import {authTransport} from './apiClient';
+import {beginLoginAttempt, isLoginAttemptCurrent, saveLoginSession} from './session';
 
-const PlayerLoginWithCredentials = async (username, password) => {
+const PlayerLoginWithCredentials = async (username, password, options = {}) => {
+  const attempt = options.attempt || beginLoginAttempt();
   try {
-    const response = await $authHost.post(SERVER_APP_API_URL + '/login-credentials', {
-      "username": username,
-      "password": password,
-    });
-
-    if (response.status === 200 && response.data.access_token) {
-      const { access_token, player_id, username: responseUsername, token } = response.data;
-      
-      // Сохраняем все данные в localStorage
-      localStorage.setItem("id", player_id);
-      localStorage.setItem("username", responseUsername || username);
-      localStorage.setItem("access_token", access_token);
-      
-      // Сохраняем постоянный токен, если он есть (для будущих авторизаций по ссылке)
-      if (token) {
-        localStorage.setItem("token", token);
-      }
-      
-      return { 
-        success: true, 
-        playerId: player_id,
-        username: responseUsername || username,
-        token: token 
-      };
-    } else {
-      return { 
-        success: false, 
-        message: response.data?.message || "Authorization failed" 
-      };
-    }
+    const response = await authTransport.post('/login-credentials', {username, password}, {signal: options.signal});
+    if (!isLoginAttemptCurrent(attempt) || options.signal?.aborted) return {success: false, cancelled: true};
+    if (response.status !== 200) return {success: false, message: response.data?.message || 'Не удалось войти'};
+    const session = saveLoginSession(response.data, {username, attempt});
+    if (!session) return {success: false, cancelled: true};
+    return {success: true, playerId: session.id, username};
   } catch (error) {
-    console.error("Error during login with credentials:", error);
-    
-    if (error.response) {
-      return { 
-        success: false, 
-        message: error.response.data?.detail || "Invalid username or password" 
-      };
-    }
-    
-    return { 
-      success: false, 
-      message: "Network error. Please try again." 
-    };
+    if (!isLoginAttemptCurrent(attempt) || options.signal?.aborted) return {success: false, cancelled: true};
+    return {success: false, message: error.response?.data?.detail || error.message || 'Не удалось войти. Проверьте соединение и попробуйте ещё раз.'};
   }
 };
-
 export default PlayerLoginWithCredentials;

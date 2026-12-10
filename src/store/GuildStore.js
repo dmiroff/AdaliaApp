@@ -1,5 +1,6 @@
 import { makeAutoObservable } from "mobx";
 import { GetGuildData } from "../http/guildService";
+import {readSession, isSessionCurrent, subscribeSession} from '../http/session';
 
 export default class GuildStore {
     constructor() {
@@ -13,6 +14,7 @@ export default class GuildStore {
         this._lastUpdated = null;
         this._isInitialized = false;
         makeAutoObservable(this);
+        subscribeSession(() => this.clear());
     }
 
     setGuildData(guildData) {
@@ -209,6 +211,7 @@ export default class GuildStore {
 
     // Очистить все данные
     clear() {
+        this._loading = false;
         this._guildData = null;
         this._members = [];
         this._selectedMember = null;
@@ -225,12 +228,14 @@ export default class GuildStore {
             return false;
         }
 
+        const session = readSession();
         this.setLoading(true);
         this.setError(null);
         
         try {
             console.log('🔄 Загрузка данных гильдии...');
             const response = await GetGuildData();
+            if (!isSessionCurrent(session)) return false;
             console.log('📊 Ответ от сервера (гильдия):', response);
             
             if (response.status === 200) {
@@ -274,12 +279,13 @@ export default class GuildStore {
                 return false;
             }
         } catch (error) {
+            if (!isSessionCurrent(session)) return false;
             console.error('❌ Исключение при загрузке гильдии:', error);
             this.setError(error.message || 'Произошла ошибка при загрузке данных гильдии');
             this.setIsInitialized(true);
             return false;
         } finally {
-            this.setLoading(false);
+            if (isSessionCurrent(session)) this.setLoading(false);
         }
     }
 }

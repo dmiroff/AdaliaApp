@@ -17,7 +17,7 @@ jest.mock('./HeadContractPanel', () => () => null);
 let container, root, user;
 const current = { name: 'Весперос', daleons: 500, upgrades: [] };
 const dialog = () => document.body.querySelector('[role="dialog"]');
-const confirm = () => [...dialog().querySelectorAll('button')].find(button => /Сменить ник|Меняем ник/.test(button.textContent));
+const confirm = () => [...dialog().querySelectorAll('button')].find(button => /Сменить ник|Покупаем/.test(button.textContent));
 const nameInput = () => dialog().querySelector('#rename-character-name');
 const click = async button => act(async () => Simulate.click(button));
 const enter = async value => act(async () => Simulate.change(nameInput(), { target: { value } }));
@@ -36,7 +36,7 @@ async function openRename() {
 
 beforeEach(() => {
   jest.useFakeTimers();
-  jest.clearAllMocks();
+  jest.clearAllMocks(); localStorage.clear(); localStorage.setItem('id','99');
   global.IS_REACT_ACT_ENVIRONMENT = true;
   user = { setPlayer: jest.fn(), updatePlayerData: jest.fn() };
   GetDataById.mockResolvedValue({ data: current });
@@ -67,7 +67,7 @@ test('200 daleon rename asks for a new name and refreshes name and balance after
   GetDataById.mockResolvedValue({ data: updated });
   premiumPurchase.mockResolvedValue({ status: 200, message: 'Ваш новый ник: Снежный Кот', data: updated });
   await click(confirm());
-  expect(premiumPurchase).toHaveBeenCalledWith(29, null, 1, { new_name: 'Снежный Кот' });
+  expect(premiumPurchase).toHaveBeenCalledWith(29, null, 1, { new_name: 'Снежный Кот' }, {requestId: expect.any(String)});
   expect(user.setPlayer).toHaveBeenLastCalledWith(updated);
   expect(container.textContent).toContain('Ваш новый ник: Снежный Кот');
   expect(container.textContent).toContain('300');

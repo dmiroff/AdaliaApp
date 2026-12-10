@@ -1,12 +1,4 @@
-import axios from "axios";
-import { SERVER_APP_API_URL } from "../utils/constants";
-
-const apiClient = axios.create({
-  baseURL: SERVER_APP_API_URL,
-  headers: {
-    'skip_zrok_interstitial': 'true'
-  }
-});
+import apiClient from "../http/apiClient";
 
 // Функция для получения заголовков с авторизацией
 const getAuthHeaders = () => {

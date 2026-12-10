@@ -16,9 +16,14 @@ import {
 } from "../http/premiumApi";
 
 import HeadContractPanel from './HeadContractPanel';
+import {readSession, isSessionCurrent} from '../http/session';
+import {purchaseOrder, completePurchaseOrder} from '../utils/pendingPurchase';
 
 const DonationTab = observer(() => {
   const { user } = useContext(Context);
+  const ownerId = user.user?.id || readSession().id;
+  const alive = useRef(false);
+  const lifecycle = useRef(0);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [success, setSuccess] = useState("");
@@ -29,8 +34,8 @@ const DonationTab = observer(() => {
   const [quantity, setQuantity] = useState(1);
   const [customRequest, setCustomRequest] = useState("");
   const [newName, setNewName] = useState("");
-  const [purchasingName, setPurchasingName] = useState(false);
-  const namePurchaseInFlight = useRef(false);
+  const [purchasing, setPurchasing] = useState(false);
+  const purchaseInFlight = useRef(false);
   const [activeTab, setActiveTab] = useState("premium");
   const [browse, setBrowse] = useState(emptyBrowse);
   const [selectedWeapon, setSelectedWeapon] = useState("");
@@ -55,12 +60,15 @@ const DonationTab = observer(() => {
 
   // Загрузка данных игрока
   const fetchPlayer = useCallback(async () => {
+    const session = readSession(), revision = lifecycle.current;
     try {
       const playerDataResponse = await GetDataById();
+      if (!alive.current || revision !== lifecycle.current || !isSessionCurrent(session)) return;
       setPlayerData(playerDataResponse.data);
       user.setPlayer(playerDataResponse.data);
       setLoading(false);
     } catch (err) {
+      if (!alive.current || revision !== lifecycle.current || !isSessionCurrent(session)) return;
       console.error("Ошибка загрузки данных игрока:", err);
       setError("Не удалось загрузить данные игрока");
       setLoading(false);
@@ -68,12 +76,21 @@ const DonationTab = observer(() => {
   }, [user]);
 
   useEffect(() => {
+    alive.current = true;
+    lifecycle.current += 1;
+    purchaseInFlight.current = false;
+    setPurchasing(false);
+    setPlayerData(null); setLoading(true);
+    setSelectedProduct(null); setShowConfirmModal(false); setError(''); setSuccess('');
     fetchPlayer();
-  }, [fetchPlayer]);
+    return () => {alive.current = false; lifecycle.current += 1;};
+  }, [fetchPlayer, ownerId]);
 
   const fetchTransferOptions = useCallback(async () => {
+    const session = readSession(), revision = lifecycle.current;
     try {
       const result = await getAbodeTransferOptions();
+      if (!alive.current || revision !== lifecycle.current || !isSessionCurrent(session)) return;
       setTransferOptions(result.data);
       const eligible = result.data?.options?.find(option => option.can_transfer);
       setSelectedAbode(current => current || eligible?.dungeon_key || "");
@@ -88,9 +105,8 @@ const DonationTab = observer(() => {
 
   useEffect(() => {
     if (playerData) {
-      setTimeout(() => {
-        setDelay(true);
-      }, 1000);
+      const timer = setTimeout(() => setDelay(true), 1000);
+      return () => clearTimeout(timer);
     }
   }, [playerData]);
 
@@ -559,6 +575,7 @@ const DonationTab = observer(() => {
   );
 
   const handlePurchaseClick = (product) => {
+    if (purchaseInFlight.current) return;
     setSelectedProduct(product);
     setQuantity(1);
     setCustomRequest("");
@@ -569,107 +586,52 @@ const DonationTab = observer(() => {
   };
 
   const handleConfirmPurchase = async () => {
-    if (!selectedProduct || namePurchaseInFlight.current) return;
-    if (selectedProduct.type === "rename") {
-      if (!newName || newName.length > 29 || newName === playerData?.name) {
-        setError("Введите новое имя длиной от 1 до 29 символов, отличающееся от текущего");
-        return;
-      }
-      namePurchaseInFlight.current = true;
-      setPurchasingName(true);
-      setError("");
-      try {
-        const result = await premiumPurchase(selectedProduct.id, null, 1, { new_name: newName });
-        if (result.status !== 200) {
-          setError(result.detail || result.message || "Не удалось сменить ник");
-          return;
-        }
-        setSuccess(result.message || `Ваш новый ник: ${result.data?.name || newName}`);
-        setShowConfirmModal(false);
-        setSelectedProduct(null);
-        setNewName("");
-        await fetchPlayer();
-        if (user.updatePlayerData) user.updatePlayerData();
-      } catch (err) {
-        setError(err.message || "Не удалось сменить ник");
-      } finally {
-        namePurchaseInFlight.current = false;
-        setPurchasingName(false);
-      }
-      return;
+    if (!selectedProduct || purchaseInFlight.current) return;
+    const product = selectedProduct;
+    if (product.type === 'rename' && (!newName || newName.length > 29 || newName === playerData?.name)) {
+      setError('Введите новое имя длиной от 1 до 29 символов, отличающееся от текущего'); return;
     }
+    if (product.requiresSelection && customRequest.trim().length < (product.selectionMinLength || 10)) {
+      setError(`Пожалуйста, введите описание (минимум ${product.selectionMinLength || 10} символов)`); return;
+    }
+    if (product.id === 10 && !weaponOptions.includes(selectedWeapon)) {
+      setError('Пожалуйста, выберите оружие из списка'); return;
+    }
+    const extra = product.type === 'rename' ? {new_name: newName}
+      : product.requiresSelection ? {custom_request: customRequest.trim()}
+      : product.id === 10 ? {custom_request: selectedWeapon} : {};
+    const count = product.type === 'consumable' ? quantity : 1;
+    const duration = product.type === 'premium' ? product.duration_days : null;
+    const session = readSession(), revision = lifecycle.current;
+    const current = () => alive.current && revision === lifecycle.current && isSessionCurrent(session);
+    purchaseInFlight.current = true; // React state alone cannot exclude two confirmations in one tick.
+    setPurchasing(true); setError('');
+    let order;
     try {
-      // Валидация для товаров с описанием (арт и анимация)
-      if (selectedProduct.requiresSelection) {
-        const minLength = selectedProduct.selectionMinLength || 10;
-        if (!customRequest || customRequest.trim().length < minLength) {
-          setError(`Пожалуйста, введите описание (минимум ${minLength} символов)`);
-          return;
-        }
+      order = purchaseOrder(ownerId, product.id, duration, count, extra);
+      const result = await premiumPurchase(product.id, duration, count, extra, {requestId: order.requestId});
+      if (!current()) return;
+      if (result.status !== 200) {
+        if (result.status >= 400 && result.status < 500) completePurchaseOrder(order);
+        setError(result.detail || result.message || 'Ошибка при покупке'); return;
       }
-
-      // Валидация для набора новичка: выбор оружия
-      if (selectedProduct.id === 10) {
-        if (!selectedWeapon) {
-          setError("Пожалуйста, выберите оружие из списка");
-          return;
-        }
-        if (!weaponOptions.includes(selectedWeapon)) {
-          setError("Выбранное оружие недоступно");
-          return;
-        }
-      }
-
-      // Формируем дополнительные данные
-      let extraData = {};
-      if (selectedProduct.requiresSelection) {
-        extraData = { custom_request: customRequest.trim() };
-      } else if (selectedProduct.id === 10) {
-        extraData = { custom_request: selectedWeapon };
-      }
-
-      // Вызов API
-      const result = await premiumPurchase(
-        selectedProduct.id,
-        selectedProduct.type === "premium" ? selectedProduct.duration_days : null,
-        selectedProduct.type === "consumable" ? quantity : undefined,
-        extraData
-      );
-
-      if (result.status === 200) {
-        let message = "";
-        if (selectedProduct.type === "consumable") {
-          message = `Покупка "${selectedProduct.name}" x${quantity} успешна!`;
-        } else if (selectedProduct.requiresSelection) {
-          message = `Заказ "${selectedProduct.name}" отправлен! Администратор свяжется с вами.`;
-        } else if (selectedProduct.id === 10) {
-          message = `Набор новичка успешно приобретён! Оружие "${selectedWeapon}" выдано.`;
-        } else {
-          message = `Покупка "${selectedProduct.name}" успешна!`;
-        }
-        setSuccess(message);
-        
-        if (user.updatePlayerData) user.updatePlayerData();
-        
-        const playerDataResponse = await GetDataById();
-        setPlayerData(playerDataResponse.data);
-        user.setPlayer(playerDataResponse.data);
-      } else {
-        setError(result.detail || "Ошибка при покупке");
-      }
+      completePurchaseOrder(order);
+      const message = product.type === 'rename' ? result.message || `Ваш новый ник: ${result.data?.name || newName}`
+        : product.type === 'consumable' ? `Покупка "${product.name}" x${count} успешна!`
+        : product.requiresSelection ? `Заказ "${product.name}" отправлен! Администратор свяжется с вами.`
+        : product.id === 10 ? `Набор новичка успешно приобретён! Оружие "${selectedWeapon}" выдано.`
+        : `Покупка "${product.name}" успешна!`;
+      setSuccess(message); setShowConfirmModal(false); setSelectedProduct(null);
+      setCustomRequest(''); setSelectedWeapon(''); setNewName('');
+      if (user.updatePlayerData) user.updatePlayerData();
+      await fetchPlayer();
     } catch (err) {
-      setError(err.message || "Ошибка при выполнении покупки");
+      if (!current()) return;
+      if (order && err.definitive) completePurchaseOrder(order);
+      setError(err.message || 'Ошибка при выполнении покупки');
+    } finally {
+      if (current()) {purchaseInFlight.current = false; setPurchasing(false);}
     }
-
-    setShowConfirmModal(false);
-    setSelectedProduct(null);
-    setCustomRequest("");
-    setSelectedWeapon("");
-    
-    setTimeout(() => {
-      setSuccess("");
-      setError("");
-    }, 5000);
   };
 
   const formatPrice = (price, currency) => {
@@ -677,6 +639,7 @@ const DonationTab = observer(() => {
   };
 
   const handleQuantityChange = (value) => {
+    if (purchaseInFlight.current) return;
     const numValue = parseInt(value);
     if (numValue > 0 && numValue <= (selectedProduct?.maxQuantity || 100)) {
       setQuantity(numValue);
@@ -898,7 +861,7 @@ const DonationTab = observer(() => {
                           : 'fantasy-btn-gold'
                       }`}
                       onClick={() => !isDisabled && handlePurchaseClick(product)}
-                      disabled={isDisabled}
+                      disabled={purchasing || isDisabled}
                     >
                       {product.type === "permanent" && product.purchased 
                         ? 'Приобретено' 
@@ -980,7 +943,7 @@ const DonationTab = observer(() => {
       <Modal 
         show={showConfirmModal} 
         onHide={() => {
-          if (purchasingName) return;
+          if (purchaseInFlight.current) return;
           setShowConfirmModal(false);
           setSelectedProduct(null);
           setCustomRequest("");
@@ -990,7 +953,7 @@ const DonationTab = observer(() => {
         className="fantasy-modal"
         size={selectedProduct?.requiresSelection || selectedProduct?.id === 10 ? "lg" : "md"}
       >
-        <Modal.Header closeButton={!purchasingName} className="fantasy-card-header fantasy-card-header-primary">
+        <Modal.Header closeButton={!purchasing} className="fantasy-card-header fantasy-card-header-primary">
           <Modal.Title className="fantasy-text-gold">
             {selectedProduct?.requiresSelection ? 'Оформление заказа' : 'Подтверждение покупки'}
           </Modal.Title>
@@ -1000,6 +963,7 @@ const DonationTab = observer(() => {
             <div className="text-center">
               <h4 className="fantasy-text-primary mb-3">{selectedProduct.name}</h4>
               <p className="fantasy-text-dark">{selectedProduct.description}</p>
+              {error && selectedProduct.type !== 'rename' && <Alert variant="danger" role="alert">{error}</Alert>}
               {selectedProduct.type === "rename" && (
                 <Form.Group controlId="rename-character-name" className="my-4 text-start">
                   <Form.Label className="fantasy-text-dark">Новый ник персонажа</Form.Label>
@@ -1011,7 +975,7 @@ const DonationTab = observer(() => {
                     maxLength={29}
                     autoComplete="off"
                     spellCheck={false}
-                    disabled={purchasingName}
+                    disabled={purchasing}
                     placeholder="Введите новое имя"
                   />
                   <Form.Text className="fantasy-text-muted">
@@ -1033,6 +997,7 @@ const DonationTab = observer(() => {
                     <Form.Control
                       as="textarea"
                       rows={5}
+                      disabled={purchasing}
                       value={customRequest}
                       onChange={(e) => setCustomRequest(e.target.value)}
                       placeholder={selectedProduct.selectionPlaceholder || "Введите описание..."}
@@ -1062,6 +1027,7 @@ const DonationTab = observer(() => {
                     </Form.Label>
                     <Form.Select
                       value={selectedWeapon}
+                      disabled={purchasing}
                       onChange={(e) => setSelectedWeapon(e.target.value)}
                       className="fantasy-select"
                     >
@@ -1095,13 +1061,14 @@ const DonationTab = observer(() => {
                     <Button 
                       variant="outline-secondary" 
                       onClick={() => handleQuantityChange(Math.max(1, quantity - 1))}
-                      disabled={quantity <= 1}
+                      disabled={purchasing || quantity <= 1}
                       className="fantasy-btn-outline"
                     >
                       -
                     </Button>
                     <Form.Control
                       type="number"
+                      disabled={purchasing}
                       value={quantity}
                       onChange={(e) => handleQuantityChange(e.target.value)}
                       min="1"
@@ -1112,7 +1079,7 @@ const DonationTab = observer(() => {
                     <Button 
                       variant="outline-secondary" 
                       onClick={() => handleQuantityChange(Math.min(selectedProduct.maxQuantity || 100, quantity + 1))}
-                      disabled={quantity >= (selectedProduct.maxQuantity || 100)}
+                      disabled={purchasing || quantity >= (selectedProduct.maxQuantity || 100)}
                       className="fantasy-btn-outline"
                     >
                       +
@@ -1163,12 +1130,13 @@ const DonationTab = observer(() => {
           <Button 
             className="fantasy-btn fantasy-btn-secondary"
             onClick={() => {
+              if (purchaseInFlight.current) return;
               setShowConfirmModal(false);
               setSelectedProduct(null);
               setCustomRequest("");
               setSelectedWeapon("");
             }}
-            disabled={purchasingName}
+            disabled={purchasing}
           >
             Отмена
           </Button>
@@ -1176,7 +1144,7 @@ const DonationTab = observer(() => {
             className="fantasy-btn fantasy-btn-gold"
             onClick={handleConfirmPurchase}
             disabled={
-              purchasingName || (selectedProduct?.type === "rename"
+              purchasing || (selectedProduct?.type === "rename"
                 ? !newName || newName.length > 29 || newName === playerData?.name || (playerData?.daleons || 0) < 200
                 : selectedProduct?.type === "consumable" && !selectedProduct.requiresSelection && selectedProduct.id !== 10
                 ? (playerData?.daleons || 0) < calculateTotalPrice()
@@ -1187,8 +1155,8 @@ const DonationTab = observer(() => {
                 : (playerData?.daleons || 0) < (selectedProduct?.price || 0))
             }
           >
-            {selectedProduct?.type === "rename"
-              ? purchasingName ? 'Меняем ник…' : 'Сменить ник за 200 💎'
+            {purchasing ? 'Покупаем…' : selectedProduct?.type === "rename"
+              ? 'Сменить ник за 200 💎'
               : selectedProduct?.requiresSelection
               ? 'Отправить заявку'
               : selectedProduct?.type === "consumable"

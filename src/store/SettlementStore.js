@@ -1,5 +1,6 @@
 import { makeAutoObservable } from "mobx";
 import { settlementService } from "../services/SettlementService";
+import {readSession, isSessionCurrent, subscribeSession} from '../http/session';
 
 export default class SettlementStore {
     constructor() {
@@ -14,6 +15,7 @@ export default class SettlementStore {
             show: false
         };
         makeAutoObservable(this);
+        subscribeSession(() => this.clear());
     }
 
     // Геттеры
@@ -68,6 +70,7 @@ export default class SettlementStore {
 
     // Основные методы
     async fetchSettlementData(guildId) {
+        const session = readSession();
         // Стало (правильно, 0 пропускается)
         if (guildId === undefined || guildId === null) {
             console.error('❌ ID гильдии не указан');
@@ -81,6 +84,7 @@ export default class SettlementStore {
 
         try {
             const response = await settlementService.getSettlementData(guildId);
+            if (!isSessionCurrent(session)) return;
             
             if (response.status === 200) {
                 console.log(`✅ Поселение загружено успешно`);
@@ -96,20 +100,23 @@ export default class SettlementStore {
                 this.setError(response.message || 'Ошибка загрузки данных поселения');
             }
         } catch (error) {
+            if (!isSessionCurrent(session)) return;
             console.error('❌ Исключение при загрузке поселения:', error);
             this.setError(error.message || 'Произошла ошибка при загрузке данных');
         } finally {
-            this.setLoading(false);
+            if (isSessionCurrent(session)) this.setLoading(false);
         }
     }
 
     async fetchBuildingsData(guildId) {
+        const session = readSession();
         if (guildId == null || !this._settlementData) {
             return;
         }
 
         try {
             const response = await settlementService.getBuildingsData(guildId);
+            if (!isSessionCurrent(session)) return;
             
             if (response.status === 200) {
                 this.setBuildingsData(response.data);
@@ -117,6 +124,7 @@ export default class SettlementStore {
                 console.warn('Не удалось загрузить данные о зданиях:', response.message);
             }
         } catch (error) {
+            if (!isSessionCurrent(session)) return;
             console.error('Error fetching buildings data:', error);
         }
     }
@@ -153,6 +161,7 @@ export default class SettlementStore {
 
     // Метод для очистки данных
     clear() {
+        this._loading = false;
         this._settlementData = null;
         this._buildingsData = null;
         this._error = null;

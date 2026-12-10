@@ -1,111 +1,85 @@
 import axios from "axios";
 import { SERVER_APP_API_URL } from "../utils/constants";
+import {readSession, isSessionCurrent, clearSession, saveRefreshedSession} from './session';
 
-// Создаем единый экземпляр axios
-const apiClient = axios.create({
-  baseURL: SERVER_APP_API_URL,
-  timeout: 15000,
-  headers: {
-    'skip_zrok_interstitial': 'true',
+const defaults = {baseURL: SERVER_APP_API_URL, timeout: 15000,
+  headers: {skip_zrok_interstitial: 'true'}};
+const apiClient = axios.create(defaults);
+// Login/refresh never pass through the access-token or refresh interceptors.
+export const authTransport = axios.create(defaults);
+const authEndpoint = config => config.skipAuth || /\/(login|login-credentials|refresh)\/?(?:\?|$)/.test(config.url || '');
+const cancelled = () => new axios.CanceledError('Сессия изменилась');
+let refreshFlight = null;
+
+apiClient.interceptors.request.use(config => {
+  if (authEndpoint(config)) return config;
+  if (config._session && !isSessionCurrent(config._session)) throw cancelled();
+  config._session = config._session || readSession();
+  const token = readSession().accessToken;
+  config.headers = config.headers || {};
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  else delete config.headers.Authorization;
+  config._accessToken = token;
+  return config;
+}, error => {throw error;}, {synchronous: true});
+
+const refreshSession = session => {
+  if (refreshFlight && isSessionCurrent(refreshFlight.session)) return refreshFlight.promise;
+  const flight = {session};
+  flight.promise = (async () => {
+    try {
+      const response = await authTransport.post('/refresh', {}, {
+        headers: {Authorization: `Bearer ${session.refreshToken}`}
+      });
+      if (!isSessionCurrent(session)) throw cancelled();
+      const updated = saveRefreshedSession(response.data, session);
+      if (!updated) throw cancelled();
+      return updated;
+    } catch (error) {
+      if (!isSessionCurrent(session)) throw cancelled();
+      if ([401, 403].includes(error.response?.status)) clearSession(session);
+      throw error;
+    } finally {
+      if (refreshFlight === flight) refreshFlight = null;
+    }
+  })();
+  refreshFlight = flight;
+  return flight.promise;
+};
+
+apiClient.interceptors.response.use(response => {
+  if (response.config?._session && !isSessionCurrent(response.config._session)) throw cancelled();
+  return response;
+}, async error => {
+  const request = error.config;
+  if (!request || authEndpoint(request)) throw error;
+  const session = request._session;
+  if (session && !isSessionCurrent(session)) throw cancelled();
+  if (error.response?.status !== 401 || !session?.accessToken) throw error;
+  if (request._retry) {
+    clearSession(session);
+    throw error;
   }
+  request._retry = true;
+  const current = readSession();
+  // A concurrent request may have already refreshed the token used by this request.
+  if (request._accessToken === current.accessToken) {
+    if (!current.refreshToken || !current.id) {
+      clearSession(session); // A real 401, never a fixed token age or missing refresh alone.
+      throw error;
+    }
+    await refreshSession(current);
+  }
+  if (!isSessionCurrent(session)) throw cancelled();
+  return apiClient(request);
 });
 
-// Интерцептор для добавления токена к каждому запросу
-apiClient.interceptors.request.use(
-  (config) => {
-    // Получаем токен из localStorage
-    const token = localStorage.getItem('access_token');
-    
-    // Если токен есть, добавляем его в заголовки
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  }
-);
-
-// Интерцептор для обработки ответов и обновления токена при 401 ошибке
-apiClient.interceptors.response.use(
-  (response) => {
-    return response;
-  },
-  async (error) => {
-    const originalRequest = error.config;
-    
-    // Если ошибка 401 и это не повторная попытка
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      originalRequest._retry = true;
-      
-      try {
-        const refreshToken = localStorage.getItem('refresh_token');
-        
-        if (refreshToken) {
-          // Пытаемся обновить токен
-          const refreshResponse = await axios.post(
-            `${SERVER_APP_API_URL}/refresh`,
-            {},
-            {
-              headers: {
-                'Authorization': `Bearer ${refreshToken}`,
-                'skip_zrok_interstitial': 'true'
-              }
-            }
-          );
-          
-          if (refreshResponse.status === 200) {
-            // Сохраняем новый токен
-            localStorage.setItem('access_token', refreshResponse.data.access_token);
-            
-            // Обновляем заголовок запроса
-            originalRequest.headers.Authorization = `Bearer ${refreshResponse.data.access_token}`;
-            
-            // Повторяем оригинальный запрос
-            return apiClient(originalRequest);
-          }
-        }
-      } catch (refreshError) {
-        console.error('Не удалось обновить токен:', refreshError);
-        // A connection failure is not an expired session.
-        if (![401, 403].includes(refreshError.response?.status)) {
-          return Promise.reject(refreshError);
-        }
-        
-        // Если не удалось обновить, делаем logout
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        localStorage.removeItem('id');
-        localStorage.removeItem('token');
-        
-        // Перенаправляем на страницу логина
-        if (window.location.pathname !== '/login' && window.location.pathname !== '/auth') {
-          window.location.href = '/notauth';
-        }
-      }
-    }
-    
-    return Promise.reject(error);
-  }
-);
-
-// api.js — дополняем существующий код
-
-apiClient.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    // Если в ответе есть поле detail, копируем его в message
-    if (error.response?.data?.detail) {
-      error.response.data.message = error.response.data.detail;
-    }
-    return Promise.reject(error);
-  }
-);
+apiClient.interceptors.response.use(response => response, error => {
+  if (error.response?.data?.detail) error.response.data.message = error.response.data.detail;
+  return Promise.reject(error);
+});
 
 export default apiClient;
-
 
 /**
  * Применить улучшения персонажа (атрибуты, навыки, таланты)

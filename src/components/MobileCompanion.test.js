@@ -8,6 +8,7 @@ import api from '../http/apiClient';
 import {MassTransferModal} from './MassTransferModal';
 import {MassTransferItems} from '../http/SupportFunctions';
 
+jest.mock('../index', () => ({Context: require('react').createContext({user: {user: {id: 1}, setPlayerInventory: jest.fn(), setInventoryBrowse: jest.fn()}})}));
 jest.mock('../http/SupportFunctions',()=>({MassTransferItems:jest.fn()}));
 jest.mock('../http/apiClient',()=>({__esModule:true,default:{get:jest.fn(),post:jest.fn()}}));
 let root,container;
@@ -38,19 +39,19 @@ const snapshot=()=>({messages:[
  ],revision:'3',keyboard_source:'1',keyboard:nativeKeyboard,pending_command:null,player:{name:'Тест',level:10,current_health:100,max_health:100}});
 
 test('current inline story remains visible and old non-inline actions do not leak into controls',async()=>{
- localStorage.setItem('access_token','test');api.get.mockResolvedValue({data:snapshot()});
+ localStorage.setItem('access_token','test');api.post.mockResolvedValue({data:{session_id:'fixture-session'}});api.get.mockResolvedValue({data:snapshot()});
  await render(<GameLive/>);
  expect(container.querySelector('.game-current-state').textContent).toContain('Текущее событие');
  expect(container.querySelector('.game-draft-controls').textContent).not.toContain('Старая кнопка');
  const choose=[...container.querySelectorAll('button')].find(button=>button.textContent==='Выбрать путь');
- expect(choose.disabled).toBe(false);expect(api.post).not.toHaveBeenCalled();
+ expect(choose.disabled).toBe(false);expect(api.post.mock.calls.filter(([path]) => path !== '/game/session')).toHaveLength(0);
  expect(container.querySelector('[role="log"]').hidden).toBe(true);
 });
 
 test('history can be opened without sending a game command',async()=>{
- localStorage.setItem('access_token','test');api.get.mockResolvedValue({data:snapshot()});
+ localStorage.setItem('access_token','test');api.post.mockResolvedValue({data:{session_id:'fixture-session'}});api.get.mockResolvedValue({data:snapshot()});
  await render(<GameLive/>);await act(async()=>Simulate.click(container.querySelector('.game-history-toggle')));
- expect(container.querySelector('[role="log"]').hidden).toBe(false);expect(api.post).not.toHaveBeenCalled();
+ expect(container.querySelector('[role="log"]').hidden).toBe(false);expect(api.post.mock.calls.filter(([path]) => path !== '/game/session')).toHaveLength(0);
 });
 
 

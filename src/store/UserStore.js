@@ -1,4 +1,5 @@
 import { makeAutoObservable, observable } from "mobx";
+import {clearSession, playerId, subscribeSession} from '../http/session';
 
 export default class UserStore {
     constructor() {
@@ -14,6 +15,13 @@ export default class UserStore {
         this._frontierAvailable = false;
         this._frontierAdmin = false;
         makeAutoObservable(this, {_inventoryBrowse: observable.ref});
+        subscribeSession(session => {
+            this.reset();
+            if (session.id && session.accessToken) {
+                this.setUser(session.id);
+                this.setIsAuth(true);
+            }
+        });
     }
 
     setIsAuth(bool) {
@@ -32,10 +40,14 @@ export default class UserStore {
     get FrontierAdmin() { return this._frontierAdmin; }
 
     setUser(user) {
-        const id = typeof user === 'object' && user?.id
-            ? user.id
-            : typeof user === 'number' ? user : parseInt(user) || 0;
-        if (String(id) !== String(this._user_id)) this._inventoryBrowse = null;
+        const id = playerId(typeof user === 'object' ? user?.id : user) || 0;
+        if (id !== this._user_id) {
+            this._player_data = {};
+            this._inventory_new = {};
+            this._inventoryBrowse = null;
+            this._filters = [];
+            this._selected_type = null;
+        }
         this._user_id = id;
     }
 
@@ -122,22 +134,22 @@ export default class UserStore {
         return this._loading;
     }
 
-    logout() {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("refresh_token");
-        localStorage.removeItem("id");
-        localStorage.removeItem("token");
-        localStorage.removeItem("token_timestamp");
-        localStorage.removeItem("token_expires");
-        localStorage.removeItem("username");
+    reset() {
         this.setIsAuth(false);
         this.setPolygonOnly(false);
+        this.setFrontierAccess(false, false);
         this.setUser(0);
         this.setPlayer({});
         this.setPlayerInventory({});
         this.setFilters([]);
         this.setSelectedType(null);
-        
+        this.setInventoryBrowse(null);
+        this.setLoading(false);
+    }
+
+    logout() {
+        clearSession();
+        this.reset();
         window.location.href = '/notauth';
     }
 }

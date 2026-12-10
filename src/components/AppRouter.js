@@ -7,6 +7,7 @@ import { Spinner } from "react-bootstrap";
 import Login from '../pages/NotAuth';
 import apiClient from '../http/apiClient';
 import AuthCallback from '../pages/AuthCallback';
+import {clearSession, readSession, isSessionCurrent, playerId, subscribeSession} from '../http/session';
 import { GAME_DRAFT_ROUTE, isGameDraftEnabled } from '../utils/gameDraftProtocol';
 
 const SignTechniques = React.lazy(() => import('../pages/SignTechniques'));
@@ -58,20 +59,20 @@ const AppRouter = observer(() => {
     const [isInitialized, setIsInitialized] = useState(false);
     const [authError, setAuthError] = useState(false);
     const authRequest = useRef(0);
+    const [sessionRevision, setSessionRevision] = useState(0);
+    useEffect(() => subscribeSession(() => {
+        authRequest.current += 1;
+        setIsChecking(true);
+        setIsInitialized(false);
+        setAuthError(false);
+        setSessionRevision(revision => revision + 1);
+    }), []);
     const gameEnabled = isGameDraftEnabled();
     const isPlayRoute = gameEnabled && pathname === GAME_DRAFT_ROUTE;
     const isHelp = pathname === '/help';
     const isAuthPath = pathname.startsWith('/auth/') || pathname.startsWith('/api/auth/');
     const isPublicRoute = isPlayRoute || isHelp || isAuthPath ||
         ['/notauth', '/auth', '/terms-and-privacy', '/'].includes(pathname);
-
-    const clearAuthData = useCallback(() => {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        localStorage.removeItem('id');
-        localStorage.removeItem('token');
-        localStorage.removeItem('token_timestamp');
-    }, []);
 
     const verifyToken = useCallback(async () => {
         try {
@@ -84,17 +85,16 @@ const AppRouter = observer(() => {
 
     const checkAuth = useCallback(async () => {
         const request = ++authRequest.current;
+        const session = readSession();
         setIsChecking(true);
         setAuthError(false);
         
         try {
             if (isAuthPath) return;
             
-            const accessToken = localStorage.getItem('access_token');
-            const userId = localStorage.getItem('id');
-            
-            if (!accessToken || !userId) {
+            if (!session.accessToken || !session.id) {
                 user.setIsAuth(false);
+                user.reset?.();
                 if (!isPublicRoute) {
                     navigate('/notauth', {replace: true});
                 }
@@ -102,13 +102,13 @@ const AppRouter = observer(() => {
             }
             
             const verifyResult = await verifyToken();
-            if (request !== authRequest.current) return;
+            if (request !== authRequest.current || !isSessionCurrent(session)) return;
             
             if (verifyResult.connectionError) {
                 setAuthError(true);
                 return;
             }
-            if (verifyResult.valid) {
+            if (verifyResult.valid && playerId(verifyResult.data?.player_id) === session.id) {
                 const polygonOnly = verifyResult.data?.polygon_only === true;
                 const frontierAvailable = verifyResult.data?.frontier_access === true;
                 user.setPolygonOnly?.(polygonOnly);
@@ -119,27 +119,26 @@ const AppRouter = observer(() => {
                     return;
                 }
                 user.setIsAuth(true);
-                user.setUser(parseInt(userId));
+                user.setUser(session.id);
                 if (polygonOnly && !polygonRouteAllowed(pathname, frontierAvailable)) {
                     navigate('/t3', {replace: true});
                 }
             } else {
-                clearAuthData();
+                clearSession(session);
                 user.setIsAuth(false);
+                user.reset?.();
                 if (!isPublicRoute) navigate('/notauth', {replace: true});
             }
         } catch (error) {
-            if (request !== authRequest.current) return;
-            user.setIsAuth(false);
-            
-            if (!isPublicRoute) navigate('/notauth', {replace: true});
+            if (request !== authRequest.current || !isSessionCurrent(session)) return;
+            setAuthError(true);
         } finally {
             if (request === authRequest.current) {
                 setIsChecking(false);
                 setIsInitialized(true);
             }
         }
-    }, [clearAuthData, isAuthPath, isHelp, isPublicRoute, navigate, pathname, user, verifyToken]);
+    }, [isAuthPath, isHelp, isPublicRoute, navigate, pathname, user, verifyToken, sessionRevision]);
 
     useEffect(() => {
         checkAuth();
@@ -220,7 +219,7 @@ const AppRouter = observer(() => {
                             path={path} 
                             element={
                                 <ProtectedRoute user={user} pathname={pathname} loading={isChecking && !isInitialized}>
-                                    <Component />
+                                    <Component key={user.user?.id} />
                                 </ProtectedRoute>
                             } 
                         />

@@ -1,9 +1,8 @@
-import axios from "axios";
-import { SERVER_APP_API_URL } from "../utils/constants";
+import apiClient from "./apiClient";
 
 export const modifyParameter = async (playerId, param, value) => {
   try {
-    const response = await axios.post(`${SERVER_APP_API_URL}/api/player/update`, {
+    const response = await apiClient.post(`/api/player/update`, {
       id: playerId,
       param: param,
       value: value

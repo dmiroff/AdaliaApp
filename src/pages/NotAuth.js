@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Alert, Button, Card, Collapse, Form, Spinner } from "react-bootstrap";
 import { Context } from "../index";
@@ -13,16 +13,22 @@ const NotAuth = () => {
   const navigate = useNavigate();
   const { state: entry } = useLocation();
   const { user } = useContext(Context);
+  const loginRequest = useRef(null);
+  useEffect(() => () => loginRequest.current?.abort(), []);
   const mirror = window.location.hostname === 'test.adaliagame.ru';
   const vkLoginLink = mirror ? 'https://vk.ru/im' : 'https://vk.me/club218992880';
 
   const handleLogin = async (event) => {
     event.preventDefault();
+    if (loginRequest.current) return;
+    const controller = new AbortController();
+    loginRequest.current = controller;
     setLoading(true);
     setError("");
 
     try {
-      const result = await PlayerLoginWithCredentials(username, password);
+      const result = await PlayerLoginWithCredentials(username, password, {signal: controller.signal});
+      if (controller.signal.aborted || result.cancelled) return;
 
       if (result.success) {
         user.setIsAuth(true);
@@ -32,11 +38,13 @@ const NotAuth = () => {
         setError(result.message || "Неверный логин или пароль");
       }
     } catch (loginError) {
+      if (controller.signal.aborted) return;
       console.error("Ошибка авторизации:", loginError);
       setError("Не удалось войти. Проверьте соединение и попробуйте ещё раз.");
       setShowManualLogin(true);
     } finally {
-      setLoading(false);
+      if (loginRequest.current === controller) loginRequest.current = null;
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 

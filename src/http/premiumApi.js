@@ -1,55 +1,30 @@
 import apiClient from "./apiClient";
 
-export const premiumPurchase = async (productId, durationDays = null, quantity = 1, extraData = {}) => {
+export const premiumPurchase = async (productId, durationDays = null, quantity = 1, extraData = {}, options = {}) => {
+  const requestData = {product_id: productId,
+    ...(durationDays && {duration_days: durationDays}),
+    ...(quantity && quantity > 1 && {quantity}),
+    ...(extraData.custom_request && {custom_request: extraData.custom_request}),
+    ...(typeof extraData.new_name === 'string' && {new_name: extraData.new_name}),
+    ...(options.requestId && {request_id: options.requestId})};
   try {
-    const requestData = {
-      product_id: productId,
-      ...(durationDays && { duration_days: durationDays }),
-      ...(quantity && quantity > 1 && { quantity: quantity })
-    };
-    // Добавляем custom_request, если он передан
-    if (extraData.custom_request) {
-      requestData.custom_request = extraData.custom_request;
-    }
-    if (typeof extraData.new_name === 'string') {
-      requestData.new_name = extraData.new_name;
-    }
-
-    const response = await apiClient.post(`/premium-purchase`, requestData);
+    const response = await apiClient.post('/premium-purchase', requestData);
     return response.data;
   } catch (error) {
-    console.error("Error processing premium purchase:", error);
-
-    if (error.response) {
-      const status = error.response.status;
-      const detail = error.response.data?.detail || "Неизвестная ошибка";
-
-      switch (status) {
-        case 400:
-          if (detail.includes("Недостаточно")) {
-            throw new Error("Недостаточно далеонов для покупки");
-          } else if (detail.includes("уже приобретен")) {
-            throw new Error("Этот товар уже приобретен");
-          } else if (detail.includes("Максимальное количество")) {
-            throw new Error(detail);
-          } else if (detail.includes("Количество должно быть")) {
-            throw new Error(detail);
-          }
-          throw new Error(detail);
-        case 401:
-          throw new Error("Ошибка авторизации. Пожалуйста, войдите заново");
-        case 404:
-          throw new Error("Товар не найден");
-        case 500:
-          throw new Error("Ошибка сервера. Попробуйте позже");
-        default:
-          throw new Error(detail);
-      }
-    } else if (error.request) {
-      throw new Error("Ошибка сети. Проверьте подключение к интернету");
-    } else {
-      throw new Error("Неизвестная ошибка при выполнении запроса");
-    }
+    const status = error.response?.status;
+    const detail = error.response?.data?.detail;
+    const retryHint = [3, 4, 5, 23].includes(productId) && options.requestId
+      ? 'Повторите покупку: повтор не спишет средства дважды.'
+      : 'Обновите данные персонажа перед повторной покупкой.';
+    const message = typeof detail === 'string' ? detail : status === 401
+      ? 'Ошибка авторизации. Пожалуйста, войдите заново'
+      : status === 404 ? 'Товар не найден'
+      : status >= 500 ? `Ошибка сервера. ${retryHint}`
+      : `Не удалось получить ответ. ${retryHint}`;
+    const failure = new Error(message);
+    failure.status = status;
+    failure.definitive = status >= 400 && status < 500 && ![408, 429].includes(status);
+    throw failure;
   }
 };
 
