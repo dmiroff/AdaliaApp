@@ -1,10 +1,9 @@
 import { magicStudyLimit, validStudySelection } from "../utils/magicStudy";
 import {isPlayerEventsEnabled} from '../utils/playerEvents';
-import { useState, useContext, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { observer } from "mobx-react-lite";
 import { Container, Row, Col, Card, Button, Modal, Form, InputGroup, Alert, ListGroup } from "react-bootstrap";
-import { Context } from "../index";
-import {
+import apiClient, {
   CommitUpgrades,
   TestAttack,
   TestSpell,
@@ -206,14 +205,15 @@ const SKILLS = [
 ];
 
 const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
-  const { user } = useContext(Context);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [birzhaRate, setBirzhaRate] = useState(null);
   
-  const [originalPlayerData, setOriginalPlayerData] = useState(null);
   const [tempPlayerData, setTempPlayerData] = useState(null);
+  const [catalogue, setCatalogue] = useState(null);
+  const [catalogueError, setCatalogueError] = useState(false);
+  const [catalogueAttempt, setCatalogueAttempt] = useState(0);
   
   const [changes, setChanges] = useState({
     attributes: {},
@@ -236,6 +236,8 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
   const [availableSignsForSelection, setAvailableSignsForSelection] = useState([]);
   const [selectedSigns, setSelectedSigns] = useState([]);
   const [maxSelectableSigns, setMaxSelectableSigns] = useState(1);
+  const isTalentTab = selectedType === "talent";
+  const talents = catalogue?.talents || {};
   
   useEffect(() => {
     loadBirzhaRate();
@@ -243,11 +245,35 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
   
   useEffect(() => {
     if (playerData) {
-      setOriginalPlayerData(playerData);
       setTempPlayerData(JSON.parse(JSON.stringify(playerData)));
       resetChanges();
     }
   }, [playerData]);
+
+  useEffect(() => {
+    if (!isTalentTab || !playerData) return;
+    const controller = new AbortController();
+    setCatalogue(null);
+    setCatalogueError(false);
+    apiClient.get("/character/upgrade/talents", { signal: controller.signal }).then(({ data }) => {
+      if (!data?.talents || !Array.isArray(data.learnable_signs)) {
+        throw new Error("Не удалось прочитать список талантов");
+      }
+      if (!controller.signal.aborted) setCatalogue(data);
+    }).catch(err => {
+      if (controller.signal.aborted) return;
+      if (err.response?.status === 404 && err.response?.data?.detail === "Not Found") {
+        // The app and its API can be updated independently.
+        setCatalogue({
+          talents: talents_dict,
+          learnable_signs: learnable_signs_dict[playerData.Character_class] || [],
+        });
+        return;
+      }
+      setCatalogueError(true);
+    });
+    return () => controller.abort();
+  }, [isTalentTab, playerData, catalogueAttempt]);
   
   const loadBirzhaRate = async () => {
     try {
@@ -315,85 +341,21 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
     return base + increase;
   };
   
-  // ========== ИСПРАВЛЕННАЯ ФУНКЦИЯ ПРОВЕРКИ ДОСТУПНОСТИ ТАЛАНТА ==========
-  const isTalentAvailable = (talentName, talentData) => {
-    if (!tempPlayerData) return false;
-  
-    // Активные и неактивные таланты
-    const activeTalents = tempPlayerData.talents || [];
-    const inactiveTalents = tempPlayerData.inactive_talents || [];
-    const currentCount = activeTalents.filter(t => t === talentName).length +
-                         inactiveTalents.filter(t => t === talentName).length;
-    const addedCount = changes.talents.filter(t => t.talent === talentName).length;
-  
-    if (currentCount + addedCount >= talentData.take_times) return false;
-  
-    // Особый эффект "Первый раз - открывает возможность изучения"
-    if (talentData.effects && talentData.effects.startsWith("Первый раз - открывает возможность изучения")) {
-      if (talentName === "Изучение магии") {
-        const availableSigns = getAvailableSignsForMagicStudy();
-        if (availableSigns.length === 0) return false;
-      } else {
-        const playerClass = tempPlayerData.Character_class;
-        const classSigns = learnable_signs_dict[playerClass] || [];
-        const alreadyOpened = tempPlayerData.available_signs || [];
-        const pendingSigns = changes.talents
-          .filter(t => t.talent === talentName && t.chosenSigns)
-          .flatMap(t => t.chosenSigns);
-        const remainingSigns = classSigns.filter(sign => !alreadyOpened.includes(sign) && !pendingSigns.includes(sign));
-        if (remainingSigns.length === 0) return false;
-      }
-    }
-  
-    // Проверка требований (класс, атрибуты)
-    const requirements = talentData.requirements;
-    for (const [reqKey, reqValue] of Object.entries(requirements)) {
-      if (reqKey === "Character_class") {
-        if (Array.isArray(reqValue) && !reqValue.includes(tempPlayerData.Character_class)) return false;
-        if (typeof reqValue === "string" && tempPlayerData.Character_class !== reqValue) return false;
-      } else {
-        let required = reqValue;
-        if (Array.isArray(reqValue)) {
-          // Для следующей копии используем текущее количество (без учёта addedCount)
-          const nextLevel = currentCount;
-          if (nextLevel >= reqValue.length) return false;
-          required = reqValue[nextLevel];
-        }
-        const currentAttrValue = getEffectiveAttribute(tempPlayerData, reqKey);
-        if (currentAttrValue < required) return false;
-      }
-    }
-  
-    return true;
-  };
-  
-  // ========== ИСПРАВЛЕННАЯ ФУНКЦИЯ ПОЛУЧЕНИЯ СПИСКА ДОСТУПНЫХ ТАЛАНТОВ ==========
-  const getAvailableTalents = () => {
-    const available = [];
-    for (const [name, data] of Object.entries(talents_dict)) {
-      if (isTalentAvailable(name, data)) {
-        available.push({ name, data });
-      }
-    }
-    return available;
-  };
-  
-  // ========== НОВАЯ ФУНКЦИЯ: ПРОВЕРКА ВОЗМОЖНОСТИ ДОБАВИТЬ N КОПИЙ ТАЛАНТА ==========
   const canAddTalentCopies = (talentName, talentData, copiesToAdd) => {
     if (!tempPlayerData) return false;
   
     const activeTalents = tempPlayerData.talents || [];
     const inactiveTalents = tempPlayerData.inactive_talents || [];
-    const currentCount = activeTalents.filter(t => t === talentName).length +
-                         inactiveTalents.filter(t => t === talentName).length;
+    const activeCount = activeTalents.filter(t => t === talentName).length;
+    const inactiveCount = inactiveTalents.filter(t => t === talentName).length;
     const addedCount = changes.talents.filter(t => t.talent === talentName).length;
-    const totalAfter = currentCount + addedCount + copiesToAdd;
+    const totalAfter = activeCount + inactiveCount + addedCount + copiesToAdd;
   
     if (totalAfter > talentData.take_times) return false;
   
-    // Проверяем требования для каждой добавляемой копии (начиная с currentCount+addedCount)
+    // Проверяем требования для каждой добавляемой копии.
     for (let copyIndex = 0; copyIndex < copiesToAdd; copyIndex++) {
-      const level = currentCount + addedCount + copyIndex; // уровень копии (0-базовая)
+      const level = activeCount + addedCount + copyIndex;
       const requirements = talentData.requirements;
       for (const [reqKey, reqValue] of Object.entries(requirements)) {
         if (reqKey === "Character_class") {
@@ -423,13 +385,13 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
   // Функция для получения доступных знаков для таланта "Изучение магии"
   const getAvailableSignsForMagicStudy = () => {
     if (!tempPlayerData) return [];
-    const playerClass = tempPlayerData.Character_class;
-    const classSigns = learnable_signs_dict[playerClass] || [];
+    const classSigns = catalogue?.learnable_signs || [];
     const alreadyOpened = tempPlayerData.available_signs || [];
     const pendingSigns = changes.talents
       .filter(t => t.talent === "Изучение магии" && t.chosenSigns)
       .flatMap(t => t.chosenSigns);
-    return classSigns.filter(sign => !alreadyOpened.includes(sign) && !pendingSigns.includes(sign));
+    return classSigns.filter(sign => !alreadyOpened.includes(sign) && !pendingSigns.includes(sign)
+      && (sign !== "sign_magic_augmentation" || isPlayerEventsEnabled()));
   };
   
   // Проверка возможности добавления изменения (общая)
@@ -470,7 +432,7 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
         return currentDaleons >= totalDaleonsNeeded;
       }
     } else if (selectedType === "talent") {
-      const talentData = talents_dict[selectedKey];
+      const talentData = talents[selectedKey];
       if (!talentData) return false;
       
       // Проверка возможности добавить talentAmount копий с учётом требований
@@ -521,7 +483,7 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
   // Добавление таланта
   const addTalentChange = (talentName, chosenSigns = null, count = 1) => {
     const newChanges = JSON.parse(JSON.stringify(changes));
-    const talentData = talents_dict[talentName];
+    const talentData = talents[talentName];
     if (!talentData) return;
     
     // Дополнительная проверка (дублируем canAddTalentCopies для безопасности)
@@ -638,32 +600,9 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
     
     try {
       const result = await CommitUpgrades(payload);
-      if (result.status === 200) {
-        const newPlayerData = JSON.parse(JSON.stringify(tempPlayerData));
-        newPlayerData.money -= totalCost.money;
-        newPlayerData.free_skill_points -= totalCost.points;
-        newPlayerData.free_attribute_points -= Object.values(changes.attributes).reduce((a, b) => a + b, 0);
-        newPlayerData.free_talent_points -= changes.talents.length;
-        newPlayerData.daleons -= totalCost.daleons;
-        for (const [attr, amount] of Object.entries(changes.attributes)) {
-          newPlayerData[attr] = (newPlayerData[attr] || 0) + amount;
-        }
-        for (const item of changes.skills) {
-          newPlayerData[item.skill] = (newPlayerData[item.skill] || 0) + item.amount;
-        }
-        for (const t of changes.talents) {
-          if (!newPlayerData.talents.includes(t.talent)) {
-            newPlayerData.talents.push(t.talent);
-          }
-          if (t.talent === "Изучение магии" && t.chosenSigns && t.chosenSigns.length > 0) {
-            const currentSigns = newPlayerData.available_signs || [];
-            const newSigns = t.chosenSigns.filter(sign => !currentSigns.includes(sign));
-            newPlayerData.available_signs = [...currentSigns, ...newSigns];
-          }
-        }
-        
+      if (result.status === 200 && result.data) {
+        const newPlayerData = { ...tempPlayerData, ...result.data };
         setTempPlayerData(newPlayerData);
-        setOriginalPlayerData(newPlayerData);
         setPlayerData(newPlayerData);
         resetChanges();
         setSuccess("Улучшения успешно применены!");
@@ -818,7 +757,7 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
   
   const renderTalentControls = () => {
     const isMagicStudy = selectedKey === "Изучение магии";
-    const talentData = talents_dict[selectedKey];
+    const talentData = talents[selectedKey];
     if (!talentData) return null;
     
     // Вычисляем максимальное количество копий, которое можно добавить с учётом требований
@@ -842,21 +781,24 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
     
     return (
       <div className="mt-3">
+        {talentData.effects && <div className="mb-3" style={{ whiteSpace: "pre-line" }}>{talentData.effects}</div>}
         {!isMagicStudy && (
           <>
-            <Form.Group className="mb-2">
-              <Form.Label>Количество копий таланта (доступно: {maxAmount})</Form.Label>
-              <InputGroup>
-                <Form.Control
-                  type="number"
-                  min={1}
-                  max={maxAmount}
-                  value={talentAmount}
-                  onChange={(e) => setTalentAmount(Math.max(1, Math.min(maxAmount, parseInt(e.target.value) || 1)))}
-                />
-                <InputGroup.Text>шт.</InputGroup.Text>
-              </InputGroup>
-            </Form.Group>
+            {talentData.take_times > 1 && (
+              <Form.Group className="mb-2">
+                <Form.Label>Количество копий таланта (доступно: {maxAmount})</Form.Label>
+                <InputGroup>
+                  <Form.Control
+                    type="number"
+                    min={1}
+                    max={maxAmount}
+                    value={talentAmount}
+                    onChange={(e) => setTalentAmount(Math.max(1, Math.min(maxAmount, parseInt(e.target.value) || 1)))}
+                  />
+                  <InputGroup.Text>шт.</InputGroup.Text>
+                </InputGroup>
+              </Form.Group>
+            )}
             <div className="mb-3 text-muted small">
               Останется очков талантов: {(tempPlayerData?.free_talent_points || 0) - changes.talents.length - talentAmount}
             </div>
@@ -874,7 +816,7 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
             disabled={!canAddChange() || (isMagicStudy ? false : talentAmount < 1)}
             className="fantasy-btn"
           >
-            Добавить {isMagicStudy ? "" : `${talentAmount} копий`}
+            {isMagicStudy ? "Выбрать знаки" : "Добавить"}
           </Button>
         </div>
       </div>
@@ -957,7 +899,8 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
   
   if (!tempPlayerData) return <div>Загрузка...</div>;
   
-  const availableTalents = getAvailableTalents();
+  const availableTalents = isTalentTab ? Object.keys(talents)
+    .filter(name => canAddTalentCopies(name, talents[name], 1)) : [];
   
   return (
     <Container fluid className="px-2 px-md-3">
@@ -1033,18 +976,28 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
                 </>
               )}
               
-              {selectedType === "talent" && (
+              {isTalentTab && (
                 <>
                   <h6>Выберите талант:</h6>
+                  {catalogueError && (
+                    <Alert variant="warning">
+                      Не удалось загрузить таланты.{" "}
+                      <Button variant="link" onClick={() => setCatalogueAttempt(n => n + 1)}>
+                        Повторить
+                      </Button>
+                    </Alert>
+                  )}
+                  {!catalogue && !catalogueError && <p role="status">Загружаем таланты…</p>}
+                  {catalogue && availableTalents.length === 0 && <p>Нет доступных талантов.</p>}
                   <div className="d-flex flex-wrap gap-2 mb-3" style={{ maxHeight: "300px", overflowY: "auto" }}>
                     {availableTalents.map(talent => (
                       <Button
-                        key={talent.name}
-                        variant={selectedKey === talent.name ? "success" : "light"}
-                        onClick={() => setSelectedKey(talent.name)}
+                        key={talent}
+                        variant={selectedKey === talent ? "success" : "light"}
+                        onClick={() => { setSelectedKey(talent); setTalentAmount(1); }}
                         className="fantasy-btn"
                       >
-                        {talent.name}
+                        {talent}
                       </Button>
                     ))}
                   </div>
