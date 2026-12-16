@@ -6,20 +6,24 @@ import GameLive from './GameLive';
 import api from '../http/apiClient';
 
 jest.mock('../http/apiClient',()=>({get:jest.fn(),post:jest.fn()}));
-let root,container;
+let root,container,cryptoDescriptor;
 global.IS_REACT_ACT_ENVIRONMENT=true;
 beforeEach(()=>{
     jest.clearAllMocks();localStorage.setItem('access_token','fixture');
+    cryptoDescriptor = Object.getOwnPropertyDescriptor(window, 'crypto');
+    Object.defineProperty(window, 'crypto', {configurable: true, value: {
+        randomUUID: () => '11111111-2222-4333-8444-555555555555',
+    }});
     container=document.createElement('div');document.body.appendChild(container);root=createRoot(container);
 });
-afterEach(async()=>{await act(async()=>root.unmount());container.remove();localStorage.clear();});
+afterEach(async()=>{
+    await act(async()=>root.unmount());container.remove();localStorage.clear();
+    if (cryptoDescriptor) Object.defineProperty(window, 'crypto', cryptoDescriptor);
+    else delete window.crypto;
+});
 
 test('polls slowly at rest, checks promptly after a command, and slows down after the reply', async () => {
     jest.useFakeTimers();
-    const cryptoDescriptor = Object.getOwnPropertyDescriptor(window, 'crypto');
-    Object.defineProperty(window, 'crypto', {configurable:true, value:{
-        randomUUID: () => '11111111-2222-4333-8444-555555555555',
-    }});
     const snapshot = (revision, pending = null) => ({data: {
         revision,
         messages: [{id:revision, role:'bot', text:`Сводка ${revision}`, time:Date.now()}],
@@ -53,8 +57,6 @@ test('polls slowly at rest, checks promptly after a command, and slows down afte
         await advance(1);
         expect(api.get).toHaveBeenCalledTimes(5);
     } finally {
-        if (cryptoDescriptor) Object.defineProperty(window, 'crypto', cryptoDescriptor);
-        else delete window.crypto;
         jest.useRealTimers();
     }
 });
@@ -207,4 +209,31 @@ test('shows numbered ability names and charges alongside the combat report', asy
     expect(situation.textContent).toContain('Текущий ход: 1');
     expect(situation.textContent).toContain('1. Второе дыхание · 3 зар.');
     expect(situation.querySelector('.game-draft-keyboard button').disabled).toBe(false);
+});
+
+test('a later reply without buttons falls back to the current reply keyboard', async () => {
+    const reply = {buttons: [[{action: {type: 'text', label: 'Умения'}}]]};
+    const inline = {inline: true, buttons: [[{action: {type: 'text', label: '1'}}]]};
+    api.get.mockResolvedValue({data: {
+        revision: '3',
+        keyboard_source: '1',
+        keyboard: reply,
+        messages: [
+            {id: '1', role: 'bot', text: 'Текущий ход: 1', keyboard: reply, time: 1000},
+            {id: '2', role: 'bot', text: '1. Второе дыхание · 3 зар.', keyboard: inline, time: 2000},
+            {id: '3', role: 'bot', text: 'Эффект закончился', keyboard: null, time: 3000},
+        ],
+        player: {in_fight: true, name: 'Тестер', current_health: 100, max_health: 100},
+        pending_command: null,
+    }});
+    await act(async () => root.render(<GameLive />));
+
+    expect(container.querySelector('.game-current-state .game-draft-keyboard')).toBeNull();
+    const button = [...container.querySelectorAll('.game-draft-controls button')]
+        .find(action => action.textContent === 'Умения');
+    expect(button.disabled).toBe(false);
+    await act(async () => button.click());
+    expect(api.post).toHaveBeenCalledWith('/game/commands', expect.objectContaining({
+        text: 'Умения', revision: '3', source_message_id: '1',
+    }), expect.anything());
 });

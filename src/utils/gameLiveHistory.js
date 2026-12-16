@@ -13,7 +13,8 @@ export function normalizeGameHistory(snapshot) {
   }).sort(compareDelivery);
   const replies = activeBotReplies(messages);
   const lastBot = replies[0];
-  const currentMessage = replies.find(message => message.keyboard != null) || lastBot;
+  const currentMessage = replies.find(message => message.keyboard != null &&
+    (message === lastBot || !isInlineKeyboard(message.keyboard))) || lastBot;
   const lastKeyboard = replies.find(message => message.keyboard != null && !isInlineKeyboard(message.keyboard));
   return {...snapshot,messages,legacySources,
     displayMessageId:currentMessage?.id,
