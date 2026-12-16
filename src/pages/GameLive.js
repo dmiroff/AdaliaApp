@@ -212,7 +212,7 @@ export default function GameLive({showCharacterLinks = false}){
   };
   const player=data?.player;
   const messages=data?.messages || [];
-  const currentMessage=[...messages].reverse().find(message=>message.role==='bot'&&message.keyboard) || [...messages].reverse().find(message=>message.role==='bot');
+  const currentMessage=messages.find(message=>message.id===data?.displayMessageId);
   const currentKeyboard=currentMessage?.keyboard?normalizeKeyboard(currentMessage.keyboard):null;
   const replyKeyboard = data?.displayKeyboard ? normalizeKeyboard(data.displayKeyboard) : startupKeyboard;
   const activeKeyboard = currentKeyboard?.inline ? currentKeyboard : replyKeyboard;

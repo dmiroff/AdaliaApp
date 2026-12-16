@@ -22,7 +22,7 @@ test("saves the ability button style and displays the saved choice on return", a
   await waitFor(() => {
     expect(apiClient.post).toHaveBeenCalledWith(
       "/player/settings",
-      expect.objectContaining({ ability_button_style: "names" }),
+      { ability_button_style: "names" },
     );
   });
   expect(apiClient.post.mock.calls[0][1]).not.toHaveProperty("show_item_images");
@@ -31,4 +31,19 @@ test("saves the ability button style and displays the saved choice on return", a
   firstView.unmount();
   render(<PlayerSettings />);
   expect((await screen.findByRole("combobox", { name: "Кнопки боевых умений" })).value).toBe("names");
+});
+
+test("saving one field applies other settings from the server instead of overwriting them", async () => {
+  apiClient.post.mockClear();
+  apiClient.get.mockResolvedValueOnce({ data: { data: { log_type: "detailed", ability_button_style: "numbers" } } });
+  apiClient.post.mockResolvedValueOnce({ data: { data: { log_type: "compact", ability_button_style: "names" } } });
+
+  render(<PlayerSettings />);
+  const log = await screen.findByRole("combobox", { name: "Тип лога:" });
+  fireEvent.change(log, { target: { value: "compact" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+
+  await screen.findByText("Настройки успешно сохранены!");
+  expect(apiClient.post).toHaveBeenCalledWith("/player/settings", { log_type: "compact" });
+  expect(screen.getByRole("combobox", { name: "Кнопки боевых умений" }).value).toBe("names");
 });

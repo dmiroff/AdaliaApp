@@ -21,6 +21,19 @@ test('a late visible reply with a lower ID can replace the active keyboard', () 
   expect(normalizeGameHistory(current).displayRevision).toBe('11');
 });
 
+test('a late combat report stays in history without replacing a newer ability menu', () => {
+  const prior = {
+    messages: [reply('12', 1000, '2026-12-05T12:00:00.001000', {inline: true, buttons: []})],
+    revision: '12',
+  };
+  const report = {...reply('11', 1000, '2026-12-05T12:00:00.002000'), combat_report: true};
+  const current = mergeGameSnapshot(prior, {delta: true, messages: [report]});
+  expect(current.messages.map(message => message.id)).toEqual(['12', '11']);
+  expect(current.revision).toBe('12');
+  expect(normalizeGameHistory(current).displayMessageId).toBe('12');
+  expect(normalizeGameHistory(current).displayRevision).toBe('12');
+});
+
 test('overlapping deltas are deduplicated and retain the same 100-message window', () => {
   const messages = Array.from({length: 100}, (_, i) => reply(String(i+1), i+1, null));
   const result = mergeGameSnapshot({messages}, {

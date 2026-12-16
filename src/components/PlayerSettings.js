@@ -5,6 +5,7 @@ import { getPlayerSettings, updatePlayerSettings } from "../http/playerSettingsA
 
 const PlayerSettings = () => {
   const [settings, setSettings] = useState(null);
+  const [edits, setEdits] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -40,6 +41,21 @@ const PlayerSettings = () => {
     }
   };
 
+  const savedFields = {
+    log_type: settings?.log_type || "compact",
+    ability_button_style: settings?.ability_button_style || "numbers",
+    show_dice_images: settings?.show_dice_images !== false,
+    language: settings?.language || "ru",
+    notifications_enabled: settings?.notifications_enabled !== false,
+    auto_collect_loot: Boolean(settings?.auto_collect_loot),
+  };
+  const fields = { ...savedFields, ...edits };
+
+  const handleChange = (event) => {
+    const { name, type, value, checked } = event.target;
+    setEdits(current => ({ ...current, [name]: type === "checkbox" ? checked : value }));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
@@ -47,18 +63,11 @@ const PlayerSettings = () => {
       setError("");
       setSuccess("");
       
-      const formData = new FormData(e.target);
-      const settingsData = {
-        log_type: formData.get("log_type"),
-        ability_button_style: formData.get("ability_button_style"),
-        show_dice_images: formData.get("show_dice_images") === "on",
-        language: formData.get("language"),
-        notifications_enabled: formData.get("notifications_enabled") === "on",
-        auto_collect_loot: formData.get("auto_collect_loot") === "on"
-      };
-
-      const response = await updatePlayerSettings(settingsData);
+      const changed = Object.entries(edits).filter(([name, value]) => value !== savedFields[name]);
+      const response = changed.length ? await updatePlayerSettings(Object.fromEntries(changed))
+        : await getPlayerSettings();
       setSettings(response.data);
+      setEdits({});
       setSuccess("Настройки успешно сохранены!");
       
       setTimeout(() => setSuccess(""), 3000);
@@ -93,9 +102,9 @@ const PlayerSettings = () => {
             <Accordion.Body>
               <Row>
                 <Col md={6}>
-                  <Form.Group className="mb-3">
+                  <Form.Group className="mb-3" controlId="player-log-type">
                     <Form.Label>Тип лога:</Form.Label>
-                    <Form.Select name="log_type" defaultValue={settings.log_type || "compact"}>
+                    <Form.Select name="log_type" value={fields.log_type} onChange={handleChange} disabled={saving}>
                       <option value="compact">Компактный (рекомендуется)</option>
                       <option value="detailed">Подробный</option>
                     </Form.Select>
@@ -108,7 +117,9 @@ const PlayerSettings = () => {
                     <Form.Label>Кнопки боевых умений</Form.Label>
                     <Form.Select
                       name="ability_button_style"
-                      defaultValue={settings.ability_button_style || "numbers"}
+                      value={fields.ability_button_style}
+                      onChange={handleChange}
+                      disabled={saving}
                       aria-describedby="ability-button-style-help"
                     >
                       <option value="numbers">Номера</option>
@@ -136,7 +147,9 @@ const PlayerSettings = () => {
                       type="switch"
                       name="show_dice_images"
                       label="Показывать изображения кубиков"
-                      defaultChecked={settings.show_dice_images !== false}
+                      checked={fields.show_dice_images}
+                      onChange={handleChange}
+                      disabled={saving}
                       className="mb-3"
                     />
                     <Form.Text className="text-muted">
@@ -161,7 +174,9 @@ const PlayerSettings = () => {
                       type="switch"
                       name="notifications_enabled"
                       label="Включить уведомления"
-                      defaultChecked={settings.notifications_enabled !== false}
+                      checked={fields.notifications_enabled}
+                      onChange={handleChange}
+                      disabled={saving}
                       className="mb-3"
                     />
                     <Form.Text className="text-muted">
@@ -173,7 +188,7 @@ const PlayerSettings = () => {
                 <Col md={6}>
                   <Form.Group className="mb-3">
                     <Form.Label>Язык интерфейса:</Form.Label>
-                    <Form.Select name="language" defaultValue={settings.language || "ru"}>
+                    <Form.Select name="language" value={fields.language} onChange={handleChange} disabled={saving}>
                       <option value="ru">Русский</option>
                     </Form.Select>
                     <Form.Text className="text-muted">
@@ -196,7 +211,9 @@ const PlayerSettings = () => {
                   type="switch"
                   name="auto_collect_loot"
                   label="Автоматически продавать обычное снаряжение"
-                  defaultChecked={settings.auto_collect_loot || false}
+                  checked={fields.auto_collect_loot}
+                  onChange={handleChange}
+                  disabled={saving}
                 />
                 <Form.Text className="text-muted">
                   При включении этой опции обычное снаряжение автоматически будет продаваться (требуется Пожинатель)

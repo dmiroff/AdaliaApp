@@ -11,12 +11,22 @@ export function normalizeGameHistory(snapshot) {
     }
     return message;
   }).sort(compareDelivery);
-  const lastBot=[...messages].reverse().find(message=>message.role==='bot');
-  const lastKeyboard=[...messages].reverse().find(message=>message.role==='bot'&&message.keyboard&&!message.keyboard.inline);
+  const replies = activeBotReplies(messages);
+  const lastBot = replies[0];
+  const currentMessage = replies.find(message => message.keyboard != null) || lastBot;
+  const lastKeyboard = replies.find(message => message.keyboard != null && !isInlineKeyboard(message.keyboard));
   return {...snapshot,messages,legacySources,
+    displayMessageId:currentMessage?.id,
     displayRevision:lastBot?.id||snapshot.revision,
     displayKeyboard:lastKeyboard?.keyboard||snapshot.keyboard,
     displayKeyboardSource:lastKeyboard?.id||snapshot.keyboard_source};
+}
+
+function activeBotReplies(messages) {
+  const replies = [...messages].reverse().filter(message => message.role === 'bot');
+  const latestKeyboardId = Math.max(0, ...replies.filter(message => message.keyboard != null)
+    .map(message => Number(message.id)));
+  return replies.filter(message => !message.combat_report || Number(message.id) >= latestKeyboardId);
 }
 
 function isInlineKeyboard(keyboard) {
@@ -43,10 +53,9 @@ export function mergeGameSnapshot(previous, incoming) {
   const byId = new Map(previous.messages.map(message => [message.id, message]));
   for (const message of incoming.messages) byId.set(message.id, message);
   const messages = [...byId.values()].sort(compareDelivery).slice(-100);
-  const newestFirst = [...messages].reverse();
-  const lastBot = newestFirst.find(message => message.role === 'bot');
-  const lastKeyboard = newestFirst.find(message =>
-    message.role === 'bot' && message.keyboard != null && !isInlineKeyboard(message.keyboard));
+  const replies = activeBotReplies(messages);
+  const lastBot = replies[0];
+  const lastKeyboard = replies.find(message => message.keyboard != null && !isInlineKeyboard(message.keyboard));
   return {
     ...previous, ...incoming, messages,
     revision: lastBot?.id || '0',
