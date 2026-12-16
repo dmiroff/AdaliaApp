@@ -17,6 +17,7 @@ export const updatePlayerSettings = async (settings) => {
     
     // Маппинг полей с фронта на бэк
     if (settings.log_type !== undefined) settingsToSend.log_type = settings.log_type;
+    if (settings.ability_button_style !== undefined) settingsToSend.ability_button_style = settings.ability_button_style;
     if (settings.show_dice_images !== undefined) settingsToSend.show_dice_images = settings.show_dice_images;
     if (settings.show_item_images !== undefined) settingsToSend.show_item_images = settings.show_item_images;
     if (settings.language !== undefined) settingsToSend.language = settings.language;

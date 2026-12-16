@@ -24,6 +24,7 @@ const PlayerSettings = () => {
       // Создаем дефолтные настройки для отображения
       setSettings({
         log_type: "compact",
+        ability_button_style: "numbers",
         show_dice_images: true,
         show_item_images: true,
         language: "ru",
@@ -49,12 +50,10 @@ const PlayerSettings = () => {
       const formData = new FormData(e.target);
       const settingsData = {
         log_type: formData.get("log_type"),
+        ability_button_style: formData.get("ability_button_style"),
         show_dice_images: formData.get("show_dice_images") === "on",
-        show_item_images: formData.get("show_item_images") === "on",
         language: formData.get("language"),
-        theme: formData.get("theme"),
         notifications_enabled: formData.get("notifications_enabled") === "on",
-        sound_enabled: formData.get("sound_enabled") === "on",
         auto_collect_loot: formData.get("auto_collect_loot") === "on"
       };
 
@@ -102,6 +101,21 @@ const PlayerSettings = () => {
                     </Form.Select>
                     <Form.Text className="text-muted">
                       Компактный лог показывает только основные события, подробный — все детали
+                    </Form.Text>
+                  </Form.Group>
+
+                  <Form.Group className="mb-3" controlId="ability-button-style">
+                    <Form.Label>Кнопки боевых умений</Form.Label>
+                    <Form.Select
+                      name="ability_button_style"
+                      defaultValue={settings.ability_button_style || "numbers"}
+                      aria-describedby="ability-button-style-help"
+                    >
+                      <option value="numbers">Номера</option>
+                      <option value="names">Названия</option>
+                    </Form.Select>
+                    <Form.Text id="ability-button-style-help" className="text-muted">
+                      Формат меню «Умения» в ВК и игровом чате приложения.
                     </Form.Text>
                   </Form.Group>
 
