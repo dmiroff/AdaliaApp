@@ -187,3 +187,24 @@ test('the combat roster retains the nickname style after the turn log is split o
     expect(current.textContent).toBe(board.trimStart() + nickname + '\n🏃 9');
     expect(container.querySelector('.game-turn-log p').textContent).toBe(log);
 });
+
+test('shows numbered ability names and charges alongside the combat report', async () => {
+    const abilityList = 'Выберите умение\n\n1. Второе дыхание · 3 зар.';
+    const keyboard = {inline: true, buttons: [[{action: {
+        type: 'text', label: '1', payload: {full_command: 'Второе дыхание'},
+    }}]]};
+    api.get.mockResolvedValue({data: {
+        revision: '2',
+        messages: [
+            {id: '1', role: 'bot', text: 'Текущий ход: 1\n🏃 5', time: 1000},
+            {id: '2', role: 'bot', text: abilityList, keyboard, time: 2000},
+        ],
+        player: {in_fight: true, name: 'Тестер', current_health: 100, max_health: 100},
+        pending_command: null,
+    }});
+    await act(async () => root.render(<GameLive />));
+    const situation = container.querySelector('.game-current-state');
+    expect(situation.textContent).toContain('Текущий ход: 1');
+    expect(situation.textContent).toContain('1. Второе дыхание · 3 зар.');
+    expect(situation.querySelector('.game-draft-keyboard button').disabled).toBe(false);
+});

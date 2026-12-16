@@ -229,6 +229,8 @@ export default function GameLive({showCharacterLinks = false}){
   const warnings=battle?.text.split('\n').filter(line=>/◈|⚠️/.test(line)) || [];
   const statusIndex=battle?.text.search(/Текущий ход:|Команда 2:/) ?? -1;
   const battleState=messageText(battle, Math.max(0,statusIndex));
+  const inlinePrompt = battleState && currentKeyboard?.inline && currentMessage.id !== battle.id &&
+    currentMessage.id === data?.displayRevision ? messageText(currentMessage) : null;
   const turnLog=battle && statusIndex>0?battle.text.slice(0,statusIndex).trim():'';
   const health=Number(combat?.current_health??player?.current_health)||0,maxHealth=Number(combat?.max_health??player?.max_health)||1;
   return <section className="game-draft game-live-mobile" aria-labelledby="game-live-title">
@@ -255,6 +257,7 @@ export default function GameLive({showCharacterLinks = false}){
           {currentMessage?.image_url&&!player?.in_fight&&<MessageImage url={currentMessage.image_url}/>}
           <p className="game-current-text">{battleState || messageText(currentMessage) || (loading?'Загружаем ситуацию…':'Нажмите «Где я», чтобы обновить ситуацию.')}</p>
           {turnLog&&<details className="game-turn-log"><summary>События хода</summary><p className="game-current-text">{turnLog}</p></details>}
+          {inlinePrompt&&<p className="game-current-text game-latest-reply">{inlinePrompt}</p>}
           {lastBot&&lastBot.id!==currentMessage?.id&&lastBot.id!==battle?.id&&<p className="game-current-text game-latest-reply">{messageText(lastBot)}</p>}
           {currentKeyboard?.inline&&<GameDraftKeyboard spellbook={data?.player?.spells} keyboard={currentKeyboard} revision={data?.revision} sourceId={currentMessage.id} disabled={!!pending||!!retry||currentMessage.id!==data?.displayRevision} onCommand={send}/>}
         </section>}
