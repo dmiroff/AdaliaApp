@@ -52,7 +52,7 @@ test("experience format is saved independently and can be changed back", async (
   apiClient.post.mockClear();
   const numbers = { data: { data: { user_id: 17, experience_display_mode: "numbers" } } };
   const percent = { data: { data: { user_id: 17, experience_display_mode: "percent" } } };
-  apiClient.get.mockResolvedValueOnce({ data: { data: { user_id: 17 } } }).mockResolvedValueOnce(percent);
+  apiClient.get.mockResolvedValueOnce(numbers).mockResolvedValueOnce(percent);
   apiClient.post.mockResolvedValueOnce(percent).mockResolvedValueOnce(numbers);
   const onSaved = jest.fn();
 
@@ -77,7 +77,7 @@ test("experience format is saved independently and can be changed back", async (
 });
 
 test("experience setting reports a save error if the server does not confirm it", async () => {
-  apiClient.get.mockResolvedValueOnce({ data: { data: {} } });
+  apiClient.get.mockResolvedValueOnce({ data: { data: { experience_display_mode: "numbers" } } });
   apiClient.post.mockResolvedValueOnce({ data: { data: {} } });
   const onSaved = jest.fn();
   render(<PlayerSettings onSaved={onSaved} />);
@@ -86,4 +86,43 @@ test("experience setting reports a save error if the server does not confirm it"
   fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
   await screen.findByText("Сервер не подтвердил формат опыта.");
   expect(onSaved).not.toHaveBeenCalled();
+});
+
+test.each([undefined, null, "invalid"])("does not offer an unsupported experience mode (%s), and saves other settings", async (mode) => {
+  apiClient.get.mockResolvedValueOnce({ data: { data: { ability_button_style: "numbers", experience_display_mode: mode } } });
+  apiClient.post.mockResolvedValueOnce({ data: { data: { ability_button_style: "names", experience_display_mode: mode } } });
+
+  render(<PlayerSettings />);
+  const style = await screen.findByRole("combobox", { name: "Кнопки боевых умений" });
+  expect(screen.queryByRole("combobox", { name: "Отображение опыта" })).not.toBeInTheDocument();
+  fireEvent.change(style, { target: { value: "names" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+
+  await screen.findByText("Настройки успешно сохранены!");
+  expect(apiClient.post).toHaveBeenLastCalledWith("/player/settings", { ability_button_style: "names" });
+});
+
+test("experience settings become available after the server adds support", async () => {
+  apiClient.get.mockResolvedValueOnce({ data: { data: { user_id: 17 } } });
+  apiClient.get.mockResolvedValueOnce({ data: { data: { user_id: 17, experience_display_mode: "percent" } } });
+
+  const firstView = render(<PlayerSettings />);
+  await screen.findByRole("combobox", { name: "Кнопки боевых умений" });
+  expect(screen.queryByRole("combobox", { name: "Отображение опыта" })).not.toBeInTheDocument();
+  firstView.unmount();
+
+  render(<PlayerSettings />);
+  expect((await screen.findByRole("combobox", { name: "Отображение опыта" })).value).toBe("percent");
+});
+
+test("a failed settings load does not imply server support for experience formats", async () => {
+  const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    apiClient.get.mockRejectedValueOnce(new Error("unavailable"));
+    render(<PlayerSettings />);
+    await screen.findByRole("combobox", { name: "Кнопки боевых умений" });
+    expect(screen.queryByRole("combobox", { name: "Отображение опыта" })).not.toBeInTheDocument();
+  } finally {
+    consoleError.mockRestore();
+  }
 });

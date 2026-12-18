@@ -26,7 +26,6 @@ const PlayerSettings = ({ onSaved }) => {
       setSettings({
         log_type: "compact",
         ability_button_style: "numbers",
-        experience_display_mode: "numbers",
         show_dice_images: true,
         show_item_images: true,
         language: "ru",
@@ -42,6 +41,8 @@ const PlayerSettings = ({ onSaved }) => {
     }
   };
 
+  const supportsExperienceDisplay = settings?.experience_display_mode === "numbers"
+    || settings?.experience_display_mode === "percent";
   const savedFields = {
     log_type: settings?.log_type || "compact",
     ability_button_style: settings?.ability_button_style || "numbers",
@@ -137,22 +138,24 @@ const PlayerSettings = ({ onSaved }) => {
                     </Form.Text>
                   </Form.Group>
 
-                  <Form.Group className="mb-3" controlId="experience-display-mode">
-                    <Form.Label>Отображение опыта</Form.Label>
-                    <Form.Select
-                      name="experience_display_mode"
-                      value={fields.experience_display_mode}
-                      onChange={handleChange}
-                      disabled={saving}
-                      aria-describedby="experience-display-help"
-                    >
-                      <option value="numbers">Числа</option>
-                      <option value="percent">Проценты уровня</option>
-                    </Form.Select>
-                    <Form.Text id="experience-display-help" className="text-muted">
-                      Прогресс уровня и полученный опыт в профиле и сообщениях игры.
-                    </Form.Text>
-                  </Form.Group>
+                  {supportsExperienceDisplay && (
+                    <Form.Group className="mb-3" controlId="experience-display-mode">
+                      <Form.Label>Отображение опыта</Form.Label>
+                      <Form.Select
+                        name="experience_display_mode"
+                        value={fields.experience_display_mode}
+                        onChange={handleChange}
+                        disabled={saving}
+                        aria-describedby="experience-display-help"
+                      >
+                        <option value="numbers">Числа</option>
+                        <option value="percent">Проценты уровня</option>
+                      </Form.Select>
+                      <Form.Text id="experience-display-help" className="text-muted">
+                        Прогресс уровня и полученный опыт в профиле и сообщениях игры.
+                      </Form.Text>
+                    </Form.Group>
+                  )}
 
                   {/*<Form.Group className="mb-3">
                     <Form.Label>Тема оформления:</Form.Label>
