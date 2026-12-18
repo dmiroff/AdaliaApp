@@ -126,6 +126,51 @@ test('leaving a fight discards stale combat stats',async()=>{
     expect(vitals).toContain('9000/9000');expect(vitals).not.toContain('ОД');expect(vitals).not.toContain('ОЗ');
 });
 
+test('shows uncropped image previews, expands them and discards old illustrations on the next scene',async()=>{
+    jest.useFakeTimers();
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn(blob => `blob:${blob.name}`);
+    URL.revokeObjectURL = jest.fn();
+    let scene = '1';
+    api.get.mockImplementation(path => {
+        if (path.startsWith('/game/media/')) {
+            return Promise.resolve({data:{name:path.split('/').pop()}});
+        }
+        const keyboard = {buttons:[[{action:{type:'text',label:'Где я'}}]]};
+        return Promise.resolve({data:{messages:[{
+            id:scene,role:'bot',text:`Сцена ${scene}`,time:Number(scene),
+            image_url:`/api/game/media/${scene}`,keyboard,
+        }],revision:scene,keyboard,player:{name:'Тестер',current_health:100,max_health:100},pending_command:null}});
+    });
+    try {
+        await act(async()=>root.render(<MemoryRouter><GameLive/></MemoryRouter>));
+        const current = container.querySelector('.game-current-state');
+        const toggle = () => current.querySelector('.game-live-image-toggle');
+        expect(toggle().querySelector('img').src).toBe('blob:1');
+        expect(toggle().getAttribute('aria-expanded')).toBe('false');
+        await act(async()=>toggle().click());
+        expect(toggle().getAttribute('aria-expanded')).toBe('true');
+        await act(async()=>toggle().click());
+        expect(toggle().getAttribute('aria-expanded')).toBe('false');
+        await act(async()=>toggle().click());
+        expect(toggle().getAttribute('aria-expanded')).toBe('true');
+        expect([...container.querySelectorAll('.game-draft-controls button')]
+            .find(button=>button.textContent==='Где я').disabled).toBe(false);
+        scene = '2';
+        await act(async()=>jest.advanceTimersByTime(5000));
+        expect(toggle().querySelector('img').src).toBe('blob:2');
+        expect(toggle().getAttribute('aria-expanded')).toBe('false');
+        expect(current.querySelector('.game-current-text').textContent).toBe('Сцена 2');
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:1');
+    } finally {
+        await act(async()=>root.unmount());
+        URL.createObjectURL = originalCreate;
+        URL.revokeObjectURL = originalRevoke;
+        jest.useRealTimers();
+    }
+});
+
 test('a late command acknowledgement cannot replace another account history', async () => {
     const snapshot = (text, pending = null) => ({data: {
         messages: [{id:'1', role:'bot', text, time:Date.now()}],

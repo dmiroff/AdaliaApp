@@ -105,7 +105,7 @@
   .game-live-mobile .game-draft-action {font-size:14px;min-height:48px;white-space:normal;overflow-wrap:anywhere}
   .game-live-mobile .game-draft-keyboard__row {gap:6px}
   .game-live-mobile .game-draft-chat {overflow:visible}
-  .game-live-mobile .game-current-state .game-live-image img {max-height:180px}
+  .game-live-mobile .game-current-state .game-live-image-toggle[aria-expanded="false"] img {max-height:180px}
   .game-live-mobile .game-draft-composer input {font-size:16px}
   .game-live-mobile .game-draft-chat__heading {position:static;font-size:14px;gap:8px;flex-wrap:wrap}
 }

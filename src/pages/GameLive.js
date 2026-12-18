@@ -48,6 +48,7 @@ function messageText(message, start = 0) {
 function MessageImage({url,onLoad}){
   const element=useRef(null);
   const [src,setSrc]=useState(''),[failed,setFailed]=useState(false);
+  const [expanded,setExpanded]=useState(false);
   useEffect(()=>{
     let blobUrl,started=false,stopped=false;
     const controller=new AbortController();
@@ -64,7 +65,11 @@ function MessageImage({url,onLoad}){
     if(observer)observer.observe(element.current);else load();
     return()=>{stopped=true;controller.abort();observer?.disconnect();if(blobUrl)URL.revokeObjectURL(blobUrl);};
   },[url]);
-  return <div ref={element} className="game-live-image">{src?<img className="game-draft-message__image" src={src} alt="Иллюстрация игрового события" onLoad={onLoad}/>:<span>{failed?'Картинка недоступна':'Загружаем иллюстрацию…'}</span>}</div>;
+  const toggleLabel=expanded?'Свернуть иллюстрацию':'Увеличить иллюстрацию';
+  return <div ref={element} className="game-live-image">{src?<button type="button" className="game-live-image-toggle" aria-label={toggleLabel} aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>
+    <img className="game-draft-message__image" src={src} alt="Иллюстрация игрового события" onLoad={onLoad}/>
+    <span>{expanded?'Свернуть':'Увеличить'}</span>
+  </button>:<span>{failed?'Картинка недоступна':'Загружаем иллюстрацию…'}</span>}</div>;
 }
 
 export default function GameLive({showCharacterLinks = false}){
@@ -254,7 +259,7 @@ export default function GameLive({showCharacterLinks = false}){
           <div className="game-current-vitals"><strong>❤️ {health}/{maxHealth}</strong>{actionPoints!==null&&<strong>🏃 {actionPoints} ОД</strong>}{combat?.active_magic_slots!=null&&<strong>🔹 {combat.active_magic_slots} ОЗ</strong>}<em>{player?.name}</em></div>
           {restLeft>0&&<p role="status">Отдых · осталось {restLeft} сек.</p>}
           {warnings.map((warning,index)=><p key={index} className="game-current-warning">{warning}</p>)}
-          {currentMessage?.image_url&&!player?.in_fight&&<MessageImage url={currentMessage.image_url}/>}
+          {currentMessage?.image_url&&!player?.in_fight&&<MessageImage key={currentMessage.image_url} url={currentMessage.image_url}/>}
           <p className="game-current-text">{battleState || messageText(currentMessage) || (loading?'Загружаем ситуацию…':'Нажмите «Где я», чтобы обновить ситуацию.')}</p>
           {turnLog&&<details className="game-turn-log"><summary>События хода</summary><p className="game-current-text">{turnLog}</p></details>}
           {inlinePrompt&&<p className="game-current-text game-latest-reply">{inlinePrompt}</p>}
@@ -264,7 +269,7 @@ export default function GameLive({showCharacterLinks = false}){
         <div hidden={!showHistory} ref={log} className="game-draft-log" role="log" aria-label="Сообщения бота" aria-live="polite" aria-relevant="additions" onScroll={()=>{keepBottom.current=log.current.scrollHeight-log.current.scrollTop-log.current.clientHeight<60;}}>
           {loading&&<p>Загружаем сообщения…</p>}{data&&!data.messages.length&&<p>Начните с «Где я», чтобы получить текущую локацию и клавиатуру бота.</p>}
           {data?.messages.map(message=><article className={`game-draft-message game-draft-message--${message.role}`} key={message.id}><div className="game-draft-message__meta"><strong>{message.role==='user'?'Вы':'Адалия'}</strong><time dateTime={new Date(message.time).toISOString()}>{new Date(message.time).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</time></div>
-            {message.image_url&&<MessageImage url={message.image_url} onLoad={scrollBottom}/>}<p>{messageText(message)}</p>
+            {message.image_url&&<MessageImage key={message.image_url} url={message.image_url} onLoad={scrollBottom}/>}<p>{messageText(message)}</p>
             {message.keyboard&&normalizeKeyboard(message.keyboard).inline&&<GameDraftKeyboard spellbook={data?.player?.spells} keyboard={normalizeKeyboard(message.keyboard)} revision={data.revision} sourceId={message.id} disabled={!!pending||!!retry||message.id!==data.displayRevision} onCommand={send}/>}
           </article>)}
         </div><div className="game-draft-controls"><div className="game-controls-heading"><span>Действия бота</span>{!hasRefresh&&<button type="button" className="game-history-toggle" disabled={!data||!!pending||!!retry} onClick={()=>send('Где я')}>Обновить ситуацию</button>}</div>{!currentKeyboard?.inline&&<GameDraftKeyboard spellbook={data?.player?.spells} compactCosts={!!player?.in_fight} keyboard={replyKeyboard} revision={data?.revision} sourceId={data?.displayKeyboardSource} disabled={!data||!!pending||!!retry} onCommand={send}/>}

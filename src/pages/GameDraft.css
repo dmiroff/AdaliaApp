@@ -90,5 +90,10 @@
 .game-live-error {background:#452e28;border:1px solid #96715a;color:#f5d2ba;padding:14px;border-radius:9px;margin-bottom:15px;font-size:13px;}
 .game-live-error button {display:block;margin-top:10px;}
 .game-live-image {min-height:50px;color:#b8ad96;font-size:12px;margin-bottom:12px;}
+.game-live-image-toggle {display:block;width:100%;padding:0;border:0;border-radius:7px;background:transparent;color:inherit;cursor:zoom-in;}
+.game-live-image-toggle:focus-visible {outline:2px solid #efca80;outline-offset:3px;}
+.game-live-image-toggle img {height:auto;object-fit:contain;margin:0 auto 4px;}
+.game-live-image-toggle[aria-expanded="true"] {cursor:zoom-out;}
+.game-live-image-toggle[aria-expanded="true"] img {max-height:none;}
 
 .game-spell-grouping{display:flex;gap:8px;align-items:center;min-height:44px;flex-wrap:wrap}.game-spell-group{min-width:0}.game-spell-group h4{font-size:1rem;margin:12px 0 8px;color:inherit}.game-spell-grouping input{width:20px;height:20px}
