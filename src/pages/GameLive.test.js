@@ -171,6 +171,53 @@ test('shows uncropped image previews, expands them and discards old illustration
     }
 });
 
+test('a failed illustration can be retried without sending another game command', async () => {
+    jest.useFakeTimers();
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn(() => 'blob:recovered-image');
+    URL.revokeObjectURL = jest.fn();
+    let mediaRequests = 0;
+    api.get.mockImplementation(path => {
+        if (path === '/game/media/42') {
+            mediaRequests += 1;
+            return mediaRequests === 1
+                ? Promise.reject(new Error('Network timeout'))
+                : Promise.resolve({data:{name:'image'}});
+        }
+        return Promise.resolve({data:{
+            messages:[{id:'42',role:'bot',text:'Зимняя площадь',time:Date.now(),
+                image_url:'/api/game/media/42'}],
+            revision:'42',player:{name:'Тестер',current_health:100,max_health:100},
+            pending_command:null,
+        }});
+    });
+    try {
+        await act(async () => root.render(<MemoryRouter><GameLive /></MemoryRouter>));
+        const image = container.querySelector('.game-current-state .game-live-image');
+        expect(image.textContent).toContain('Картинка недоступна');
+        const retry = image.querySelector('button');
+        expect(retry.textContent).toBe('Повторить загрузку');
+        const gameCommands = api.post.mock.calls.length;
+        const previousRequests = mediaRequests;
+        await act(async () => retry.click());
+        expect(mediaRequests).toBe(previousRequests + 1);
+        expect(image.querySelector('img').src).toBe('blob:recovered-image');
+        expect(image.querySelector('button').getAttribute('aria-expanded')).toBe('false');
+        await act(async () => image.querySelector('img').dispatchEvent(new Event('error')));
+        expect(image.textContent).toContain('Картинка недоступна');
+        await act(async () => image.querySelector('button').click());
+        expect(mediaRequests).toBe(previousRequests + 2);
+        expect(image.querySelector('img').src).toBe('blob:recovered-image');
+        expect(api.post).toHaveBeenCalledTimes(gameCommands);
+    } finally {
+        await act(async () => root.unmount());
+        URL.createObjectURL = originalCreate;
+        URL.revokeObjectURL = originalRevoke;
+        jest.useRealTimers();
+    }
+});
+
 test('a late command acknowledgement cannot replace another account history', async () => {
     const snapshot = (text, pending = null) => ({data: {
         messages: [{id:'1', role:'bot', text, time:Date.now()}],

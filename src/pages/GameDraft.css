@@ -95,5 +95,7 @@
 .game-live-image-toggle img {height:auto;object-fit:contain;margin:0 auto 4px;}
 .game-live-image-toggle[aria-expanded="true"] {cursor:zoom-out;}
 .game-live-image-toggle[aria-expanded="true"] img {max-height:none;}
+.game-live-image-error {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;}
+.game-live-image-error button {border:1px solid #756443;border-radius:6px;padding:6px 10px;background:#202820;color:#eadfc6;font-size:12px;}
 
 .game-spell-grouping{display:flex;gap:8px;align-items:center;min-height:44px;flex-wrap:wrap}.game-spell-group{min-width:0}.game-spell-group h4{font-size:1rem;margin:12px 0 8px;color:inherit}.game-spell-grouping input{width:20px;height:20px}

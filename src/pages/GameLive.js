@@ -49,6 +49,7 @@ function MessageImage({url,onLoad}){
   const element=useRef(null);
   const [src,setSrc]=useState(''),[failed,setFailed]=useState(false);
   const [expanded,setExpanded]=useState(false);
+  const [attempt,setAttempt]=useState(0);
   useEffect(()=>{
     let blobUrl,started=false,stopped=false;
     const controller=new AbortController();
@@ -64,12 +65,22 @@ function MessageImage({url,onLoad}){
     },{rootMargin:'200px'}):null;
     if(observer)observer.observe(element.current);else load();
     return()=>{stopped=true;controller.abort();observer?.disconnect();if(blobUrl)URL.revokeObjectURL(blobUrl);};
-  },[url]);
+  },[url,attempt]);
+  const retry=()=>{
+    setFailed(false);
+    setSrc('');
+    setExpanded(false);
+    setAttempt(value=>value+1);
+  };
   const toggleLabel=expanded?'Свернуть иллюстрацию':'Увеличить иллюстрацию';
   return <div ref={element} className="game-live-image">{src?<button type="button" className="game-live-image-toggle" aria-label={toggleLabel} aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>
-    <img className="game-draft-message__image" src={src} alt="Иллюстрация игрового события" onLoad={onLoad}/>
+    <img className="game-draft-message__image" src={src} alt="Иллюстрация игрового события" onLoad={onLoad}
+         onError={()=>{setSrc('');setFailed(true);}}/>
     <span>{expanded?'Свернуть':'Увеличить'}</span>
-  </button>:<span>{failed?'Картинка недоступна':'Загружаем иллюстрацию…'}</span>}</div>;
+  </button>:failed?<div className="game-live-image-error">
+    <span>Картинка недоступна</span>
+    <button type="button" onClick={retry}>Повторить загрузку</button>
+  </div>:<span>Загружаем иллюстрацию…</span>}</div>;
 }
 
 export default function GameLive({showCharacterLinks = false}){
