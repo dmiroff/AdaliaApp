@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# All generated frontend files are public and must be readable by the web worker.
+umask 022
 
 target=${1:-test}
 ssh_host=${SSH_HOST:-195.133.196.237}
@@ -70,7 +72,7 @@ echo "Uploading changed files..."
 rsync \
   --archive \
   --checksum \
-  --no-perms --no-owner --no-group --no-times \
+  --chmod=D755,F644 --no-owner --no-group --no-times \
   --delete \
   --human-readable \
   --info=progress2,stats2 \
@@ -81,7 +83,15 @@ rsync \
 
 echo "Activating release..."
 ssh "${ssh_options[@]}" "$remote" \
-  "test -f '$release_path/index.html' && ln -sfn '$release_path' '$deploy_path/current.next' && mv -Tf '$deploy_path/current.next' '$deploy_path/current'"
+  "set -eu
+   test -f '$release_path/index.html'
+   unreadable=\$(find '$release_path' \( -type d ! -perm -005 -o -type f ! -perm -004 \) -print -quit)
+   if [ -n \"\$unreadable\" ]; then
+       printf 'Release contains an unreadable path: %s\\n' \"\$unreadable\" >&2
+       exit 1
+   fi
+   ln -sfn '$release_path' '$deploy_path/current.next'
+   mv -Tf '$deploy_path/current.next' '$deploy_path/current'"
 
 health_url="${site_url}?release=${release_id}"
 curl_options=()
