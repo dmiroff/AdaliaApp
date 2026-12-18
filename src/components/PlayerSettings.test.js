@@ -47,3 +47,43 @@ test("saving one field applies other settings from the server instead of overwri
   expect(apiClient.post).toHaveBeenCalledWith("/player/settings", { log_type: "compact" });
   expect(screen.getByRole("combobox", { name: "Кнопки боевых умений" }).value).toBe("names");
 });
+
+test("experience format is saved independently and can be changed back", async () => {
+  apiClient.post.mockClear();
+  const numbers = { data: { data: { user_id: 17, experience_display_mode: "numbers" } } };
+  const percent = { data: { data: { user_id: 17, experience_display_mode: "percent" } } };
+  apiClient.get.mockResolvedValueOnce({ data: { data: { user_id: 17 } } }).mockResolvedValueOnce(percent);
+  apiClient.post.mockResolvedValueOnce(percent).mockResolvedValueOnce(numbers);
+  const onSaved = jest.fn();
+
+  const firstView = render(<PlayerSettings onSaved={onSaved} />);
+  const select = await screen.findByRole("combobox", { name: "Отображение опыта" });
+  expect(select.value).toBe("numbers");
+  fireEvent.change(select, { target: { value: "percent" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+  await screen.findByText("Настройки успешно сохранены!");
+  expect(apiClient.post).toHaveBeenLastCalledWith("/player/settings", { experience_display_mode: "percent" });
+  expect(onSaved).toHaveBeenLastCalledWith(percent.data.data);
+
+  firstView.unmount();
+  render(<PlayerSettings onSaved={onSaved} />);
+  const saved = await screen.findByRole("combobox", { name: "Отображение опыта" });
+  expect(saved.value).toBe("percent");
+  fireEvent.change(saved, { target: { value: "numbers" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+  await screen.findByText("Настройки успешно сохранены!");
+  expect(apiClient.post).toHaveBeenLastCalledWith("/player/settings", { experience_display_mode: "numbers" });
+  expect(onSaved).toHaveBeenLastCalledWith(numbers.data.data);
+});
+
+test("experience setting reports a save error if the server does not confirm it", async () => {
+  apiClient.get.mockResolvedValueOnce({ data: { data: {} } });
+  apiClient.post.mockResolvedValueOnce({ data: { data: {} } });
+  const onSaved = jest.fn();
+  render(<PlayerSettings onSaved={onSaved} />);
+  const select = await screen.findByRole("combobox", { name: "Отображение опыта" });
+  fireEvent.change(select, { target: { value: "percent" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+  await screen.findByText("Сервер не подтвердил формат опыта.");
+  expect(onSaved).not.toHaveBeenCalled();
+});

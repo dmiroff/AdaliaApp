@@ -7,12 +7,14 @@ import { Context } from '../index';
 import Character from '../pages/Character';
 import GameLive from '../pages/GameLive';
 import UserStore from '../store/UserStore';
+import SettingsModal from './SettingsModal';
 
 jest.mock('../http/apiClient', () => ({ get: jest.fn(), post: jest.fn() }));
 jest.mock('../http/GetData', () => jest.fn());
 jest.mock('../index', () => ({ Context: require('react').createContext(null) }));
 jest.mock('./SpellBook', () => () => null);
 jest.mock('./UpgradeTab', () => () => null);
+jest.mock('./PlayerImages', () => () => null);
 
 test('several ongoing quests are displayed together with their own objectives and progress', async () => {
   apiClient.get.mockResolvedValue({data:{quests:[
@@ -52,4 +54,36 @@ test('the game link opens the character with the quest tab active', async () => 
   } finally {
     localStorage.removeItem('access_token');
   }
+});
+
+test('changing experience display in the settings updates the character profile immediately', async () => {
+  const user = new UserStore();
+  user.setUser(1);
+  let mode = 'numbers';
+  const profile = () => ({ id: 1, name: 'Тестер', level: 129, current_health: 5, max_health: 10,
+    experience: 160699579, experience_next_level: 199712365, experience_display_mode: mode });
+  GetDataById.mockImplementation(async () => ({ data: profile() }));
+  apiClient.get.mockImplementation(async () => ({ data: { data: { user_id: 1, experience_display_mode: mode } } }));
+  apiClient.post.mockImplementation(async (path, changes) => {
+    expect(path).toBe('/player/settings');
+    mode = changes.experience_display_mode;
+    return { data: { data: { user_id: 1, experience_display_mode: mode } } };
+  });
+  const mount = () => render(<Context.Provider value={{user}}><MemoryRouter>
+    <Character/><SettingsModal show onHide={() => {}}/>
+  </MemoryRouter></Context.Provider>);
+
+  const firstView = mount();
+  await screen.findByText('💡 Опыт: 160699579 / 199712365');
+  const select = await screen.findByRole('combobox', { name: 'Отображение опыта' });
+  fireEvent.change(select, { target: { value: 'percent' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
+  expect(await screen.findByText('💡 Опыт: 80,465%')).toBeInTheDocument();
+  expect(screen.queryByText('💡 Опыт: 160699579 / 199712365')).not.toBeInTheDocument();
+  expect(GetDataById).toHaveBeenLastCalledWith(1);
+  firstView.unmount();
+
+  mount();
+  expect(await screen.findByText('💡 Опыт: 80,465%')).toBeInTheDocument();
+  expect((await screen.findByRole('combobox', { name: 'Отображение опыта' })).value).toBe('percent');
 });

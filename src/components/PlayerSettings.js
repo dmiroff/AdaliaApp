@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Card, Form, Button, Alert, Spinner, Row, Col, Accordion } from "react-bootstrap";
 import { getPlayerSettings, updatePlayerSettings } from "../http/playerSettingsApi";
 
-const PlayerSettings = () => {
+const PlayerSettings = ({ onSaved }) => {
   const [settings, setSettings] = useState(null);
   const [edits, setEdits] = useState({});
   const [loading, setLoading] = useState(true);
@@ -26,6 +26,7 @@ const PlayerSettings = () => {
       setSettings({
         log_type: "compact",
         ability_button_style: "numbers",
+        experience_display_mode: "numbers",
         show_dice_images: true,
         show_item_images: true,
         language: "ru",
@@ -44,6 +45,7 @@ const PlayerSettings = () => {
   const savedFields = {
     log_type: settings?.log_type || "compact",
     ability_button_style: settings?.ability_button_style || "numbers",
+    experience_display_mode: settings?.experience_display_mode || "numbers",
     show_dice_images: settings?.show_dice_images !== false,
     language: settings?.language || "ru",
     notifications_enabled: settings?.notifications_enabled !== false,
@@ -66,7 +68,12 @@ const PlayerSettings = () => {
       const changed = Object.entries(edits).filter(([name, value]) => value !== savedFields[name]);
       const response = changed.length ? await updatePlayerSettings(Object.fromEntries(changed))
         : await getPlayerSettings();
+      const requestedMode = changed.find(([name]) => name === "experience_display_mode")?.[1];
+      if (requestedMode && response.data?.experience_display_mode !== requestedMode) {
+        throw new Error("Сервер не подтвердил формат опыта.");
+      }
       setSettings(response.data);
+      onSaved?.(response.data);
       setEdits({});
       setSuccess("Настройки успешно сохранены!");
       
@@ -127,6 +134,23 @@ const PlayerSettings = () => {
                     </Form.Select>
                     <Form.Text id="ability-button-style-help" className="text-muted">
                       Формат меню «Умения» в ВК и игровом чате приложения.
+                    </Form.Text>
+                  </Form.Group>
+
+                  <Form.Group className="mb-3" controlId="experience-display-mode">
+                    <Form.Label>Отображение опыта</Form.Label>
+                    <Form.Select
+                      name="experience_display_mode"
+                      value={fields.experience_display_mode}
+                      onChange={handleChange}
+                      disabled={saving}
+                      aria-describedby="experience-display-help"
+                    >
+                      <option value="numbers">Числа</option>
+                      <option value="percent">Проценты уровня</option>
+                    </Form.Select>
+                    <Form.Text id="experience-display-help" className="text-muted">
+                      Прогресс уровня и полученный опыт в профиле и сообщениях игры.
                     </Form.Text>
                   </Form.Group>
 

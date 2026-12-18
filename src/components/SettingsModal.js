@@ -70,7 +70,11 @@ const SettingsModal = ({ show, onHide }) => {
         >
           <Tab eventKey="general" title="📊 Основные настройки">
             <div className="p-3">
-              <PlayerSettings />
+              <PlayerSettings onSaved={settings => {
+                if (settings?.experience_display_mode && String(settings.user_id) === String(user.user.id)) {
+                  user.setPlayer({ ...user.player_data, experience_display_mode: settings.experience_display_mode });
+                }
+              }} />
             </div>
           </Tab>
           <Tab eventKey="images" title="🎭 Мои образы">

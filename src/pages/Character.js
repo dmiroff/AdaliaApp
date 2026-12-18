@@ -1,4 +1,5 @@
 import {effectRows} from '../utils/effectPresentation';
+import {formatExperienceProgress} from '../utils/experienceDisplay';
 import SpellBook from '../components/SpellBook';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
 import {isPlayerEventsEnabled} from '../utils/playerEvents';
@@ -93,6 +94,8 @@ const Character = observer(() => {
   console.log("[Character] initialData:", initialData, "initialLoading:", initialLoading, "initialError:", initialError);
 
   const [playerData, setPlayerData] = useState(null);
+  const experienceMode = user.player_data?.experience_display_mode || playerData?.experience_display_mode || "numbers";
+  const experienceText = formatExperienceProgress(playerData?.experience, playerData?.experience_next_level, experienceMode);
   const activeSection = Object.keys(sectionHashes).find(section => sectionHashes[section] === hash) || 'Параметры';
   const selectSection = section => {
     const nextHash = sectionHashes[section];
@@ -550,7 +553,7 @@ const Character = observer(() => {
                     </span>
                     <span>Опыт</span>
                   </div>
-                  <div className="progress-label-right">{Math.round(calculateLevelProgress())}%</div>
+                  {experienceMode !== "percent" && <div className="progress-label-right">{Math.round(calculateLevelProgress())}%</div>}
                 </div>
                 <div className="experience-progress">
                   <div
@@ -558,7 +561,7 @@ const Character = observer(() => {
                     style={{ width: `${calculateLevelProgress()}%` }}
                   />
                   <div className="progress-text">
-                    {playerData?.experience ?? 0} / {playerData?.experience_next_level ?? 1}
+                    {experienceText}
                   </div>
                 </div>
               </div>
@@ -613,13 +616,14 @@ const Character = observer(() => {
           <span>❤️ {playerData.current_health}/{playerData.max_health}</span><span>🏃 {playerData.current_action_points ?? playerData.action_points}/{playerData.action_points} ОД</span>
         </div>
         <progress max={playerData.max_health || 1} value={playerData.current_health || 0} aria-label="Здоровье" />
+        <p>💡 Опыт: {experienceText}</p>
         <button type="button" className="fantasy-btn character-upgrade-link" onClick={() => selectSection('Прокачка')}>
           Развитие: {playerData.free_attribute_points || 0} атр. · {playerData.free_skill_points || 0} навыков · {playerData.free_talent_points || 0} талантов
         </button>
         <div className="character-active-effects">
           {Object.keys(playerData.temporary_effects || {}).length > 0 ? <button className="fantasy-btn" onClick={() => selectSection('Эффекты')}>Эффекты: {Object.keys(playerData.temporary_effects).join(', ')}</button> : <span>Временных эффектов нет</span>}
         </div>
-        <details><summary>Опыт и дополнительные сведения</summary><p>Опыт: {playerData.experience ?? 0} / {playerData.experience_next_level ?? '—'} · Скидка: {playerData.discount || 0}% · Очки навыков за уровень: {playerData.points_per_level ?? '—'}</p></details>
+        <details><summary>Дополнительные сведения</summary><p>Скидка: {playerData.discount || 0}% · Очки навыков за уровень: {playerData.points_per_level ?? '—'}</p></details>
       </section>
       <label className="character-section-picker">Раздел персонажа
         <select className="form-select" value={activeSection} onChange={event => selectSection(event.target.value)}>
