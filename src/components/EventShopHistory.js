@@ -1,5 +1,5 @@
 // src/components/EventShopHistory.js
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Table, Card, Alert, Spinner, Button } from "react-bootstrap";
 import { getEventShopHistory } from "../http/eventShopApi";
 
@@ -8,46 +8,43 @@ const translateProductType = (type) => {
     "consumable": "Расходуемый",
     "cosmetic": "Косметика (случайный)",
     "cosmetic_selectable": "Косметика (заказ)",
+    "permanent": "Постоянное улучшение",
     "talent_point": "Очко талантов"
   };
   return translations[type] || type;
 };
 
-// Также для отображения в истории покупок
-const translateProductTypeForDisplay = (type) => {
-  const translations = {
-    "consumable": "Расходуемый",
-    "cosmetic": "Косметика",
-    "cosmetic_selectable": "Заказ образа",
-    "talent_point": "Талант"
-  };
-  return translations[type] || type;
-};
-
-const EventShopHistory = () => {
+const EventShopHistory = ({eventType = 'autumn', eventId}) => {
   const [history, setHistory] = useState([]);
   const [statistics, setStatistics] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const request = useRef(0);
 
-  const loadHistory = async () => {
+  const loadHistory = useCallback(async () => {
+    const revision = ++request.current;
     try {
       setLoading(true);
-      const response = await getEventShopHistory();
+      setError("");
+      const response = await getEventShopHistory({event_type: eventType, ...(eventId != null ? {event_id: eventId} : {})});
+      if (revision !== request.current) return;
       if (response.status === 200) {
         setHistory(response.data.purchases || []);
         setStatistics(response.data.statistics);
-      }
+      } else setError(response.message || "Не удалось загрузить историю покупок");
     } catch (err) {
-      setError(err.message);
+      if (revision === request.current) setError(err.message);
     } finally {
-      setLoading(false);
+      if (revision === request.current) setLoading(false);
     }
-  };
+  }, [eventType, eventId]);
 
   useEffect(() => {
+    setHistory([]);
+    setStatistics(null);
     loadHistory();
-  }, []);
+    return () => {request.current += 1;};
+  }, [loadHistory]);
 
   if (loading) {
     return (
@@ -84,7 +81,7 @@ const EventShopHistory = () => {
             {history.length > 0 ? (
               history.map((purchase) => (
                 <tr key={purchase.id}>
-                    <td>{new Date(purchase.created_at).toLocaleDateString()}</td>
+                    <td>{purchase.created_at ? new Date(purchase.created_at).toLocaleDateString('ru-RU') : '—'}</td>
                     <td>{purchase.product_name}
                       {purchase.purchase_details?.custom_image_request && <small className="d-block text-break">
                         Без анимации: {purchase.purchase_details.custom_image_request}

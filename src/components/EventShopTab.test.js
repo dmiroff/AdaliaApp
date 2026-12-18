@@ -4,7 +4,7 @@ import {act, Simulate} from 'react-dom/test-utils';
 import EventShopTab from './EventShopTab';
 import {eventShopPurchase,getCurrentEventShop} from '../http/eventShopApi';
 jest.mock('../http/eventShopApi',()=>({eventShopPurchase:jest.fn(),getCurrentEventShop:jest.fn()}));
-jest.mock('./EventShopHistory',()=>()=> <div>История покупок</div>);
+jest.mock('./EventShopHistory',()=>({eventType,eventId})=> <div data-testid="event-history" data-event-type={eventType} data-event-id={eventId}>История покупок</div>);
 const products=[
  {id:201,name:'Мешок с наградами Некрополя',price:300,type:'consumable',max_quantity:1000},
  {id:202,name:'Случайный арт',price:500,type:'cosmetic',max_quantity:1},
@@ -24,6 +24,20 @@ const choose=async name=>act(async()=>{
  const card=Array.from(container.querySelectorAll('.card')).find(el=>el.textContent.includes(name));
  Simulate.click(card.querySelector('button'));
 });
+const switchSeason=async name=>act(async()=>Simulate.click(button(name)));
+
+const autumn={event_name:'Осенняя лавка Некрополя',event_type:'autumn',currency:{id:269,name:'Осколки Некрополя',emoji:'💀'},balance:12000,products};
+// Deliberately use fixture prices different from the real catalogue to ensure
+// the shop and confirmation dialog take prices from the API.
+const winterProducts=[
+ {id:301,name:'Новогодний мешок с подарками',price:73,type:'consumable',max_quantity:10,image_path:'Images/Items/winter_2026_gift.png'},
+ {id:302,name:'Случайный зимний арт',price:117,type:'cosmetic',max_quantity:1,available:true},
+];
+const winter={event_name:'Зимняя лавка Фаргоса',event_type:'winter',event_id:8,currency:{id:null,name:'Снег',emoji:'❄'},
+ balance:950,available:true,products:winterProducts,
+ arts:[{id:1,name:'Хранительница морозного фонаря',path:'Images/Profiles/ng/newyear_frost_lantern.png',owned:false},
+       {id:2,name:'Дозорный остролиста',path:'Images/Profiles/ng/newyear_holly_watch.png',owned:true}]};
+const bothShops=w=>({...autumn,shops:[autumn,w]});
 
 test('shows the four products for event currency and no animated product',async()=>{
  await render();
@@ -55,4 +69,90 @@ test('quantity total is correct and a network retry keeps the same receipt key',
  await act(async()=>Simulate.click(button('Подтвердить покупку')));
  expect(eventShopPurchase.mock.calls[0]).toEqual(eventShopPurchase.mock.calls[1]);
  expect(eventShopPurchase.mock.calls[0][2]).toBe(2);
+});
+
+test('legacy API keeps the autumn shop and displays an unavailable winter shop without fictitious prices',async()=>{
+ await render();
+ await switchSeason('❄️ Зимняя лавка');
+ expect(container.textContent).toContain('Зимняя лавка Фаргоса');
+ expect(container.textContent).toContain('Зимняя лавка сейчас недоступна');
+ expect(container.textContent).not.toContain('Снег: 0');
+ expect(container.textContent).not.toContain('Новогодний мешок с подарками');
+ expect(button('Купить')).toBeUndefined();
+ await act(async()=>Simulate.click(button('История покупок')));
+ expect(container.textContent).toContain('История зимней лавки пока недоступна');
+ expect(container.querySelector('[data-testid="event-history"]')).toBeNull();
+ await switchSeason('🍂 Осенняя лавка');
+ expect(container.textContent).toContain('Осколки Некрополя: 12000');
+ expect(container.textContent).toContain('Мешок с наградами Некрополя');
+});
+
+test('active winter is the first shop, uses the real snow stock and displays gift and portrait artwork',async()=>{
+ getCurrentEventShop.mockResolvedValue(bothShops(winter));
+ await render();
+ expect(button('❄️ Зимняя лавка').getAttribute('aria-pressed')).toBe('true');
+ expect(container.textContent).toContain('Снег: 950');
+ expect(container.textContent).toContain('73 снега');
+ expect(container.textContent).not.toContain('Осколки Некрополя:');
+ expect(container.textContent).not.toContain('Малая бездонная сумка');
+ expect(container.textContent).toContain('Хранительница морозного фонаря');
+ expect(container.textContent).toContain('Дозорный остролиста');
+ expect(container.textContent).toContain('В коллекции');
+ const imagePaths=Array.from(container.querySelectorAll('img')).map(el=>el.getAttribute('src'));
+ expect(imagePaths).toContain('/assets/Images/Items/winter_2026_gift.webp');
+ expect(imagePaths).toContain('/assets/Images/Profiles/ng/newyear_frost_lantern.webp');
+ await act(async()=>Simulate.click(button('История покупок')));
+ const history=container.querySelector('[data-testid="event-history"]');
+ expect(history.dataset.eventType).toBe('winter');
+ expect(history.dataset.eventId).toBe('8');
+ await switchSeason('🍂 Осенняя лавка');
+ expect(container.textContent).toContain('Осколки Некрополя: 12000');
+ expect(container.textContent).not.toContain('Новогодний мешок с подарками');
+ await act(async()=>Simulate.click(button('История покупок')));
+ expect(container.querySelector('[data-testid="event-history"]').dataset.eventType).toBe('autumn');
+});
+
+test('winter purchase uses the captured event and snow price, refreshes the catalogue and leaves autumn intact',async()=>{
+ const after={...winter,balance:804};
+ getCurrentEventShop.mockResolvedValueOnce(bothShops(winter)).mockResolvedValueOnce(bothShops(after));
+ eventShopPurchase.mockRejectedValueOnce(new Error('Ошибка сети'))
+   .mockResolvedValueOnce({status:200,message:'Покупка завершена',data:{remaining_currency:804,event_type:'winter',event_id:8,shop:after}});
+ await render();await choose('Новогодний мешок с подарками');
+ await act(async()=>Simulate.change(document.body.querySelector('input[type="number"]'),{target:{value:'2'}}));
+ expect(document.body.textContent).toContain('Итого: 146 снега');
+ await act(async()=>Simulate.click(button('Подтвердить покупку')));
+ await act(async()=>Simulate.click(button('Подтвердить покупку')));
+ expect(eventShopPurchase).toHaveBeenCalledTimes(2);
+ expect(eventShopPurchase).toHaveBeenCalledWith(301,'consumable',2,{event_type:'winter',event_id:8,request_id:expect.any(String)});
+ expect(eventShopPurchase.mock.calls[0]).toEqual(eventShopPurchase.mock.calls[1]);
+ expect(getCurrentEventShop).toHaveBeenCalledTimes(2);
+ expect(container.textContent).toContain('Снег: 804');
+ await switchSeason('🍂 Осенняя лавка');
+ expect(container.textContent).toContain('Осколки Некрополя: 12000');
+ await switchSeason('❄️ Зимняя лавка');
+ expect(container.textContent).toContain('Снег: 804');
+});
+
+test('an ended winter season retains the balance, items and history but disables purchases',async()=>{
+ getCurrentEventShop.mockResolvedValue(bothShops({...winter,available:false,unavailable_reason:'Зимняя лавка закрыта.'}));
+ await render();await switchSeason('❄️ Зимняя лавка');
+ expect(container.textContent).toContain('Зимняя лавка закрыта.');
+ expect(container.textContent).toContain('Снег: 950');
+ expect(container.textContent).toContain('Новогодний мешок с подарками');
+ expect(Array.from(container.querySelectorAll('button')).filter(el=>el.textContent==='Лавка закрыта').every(el=>el.disabled)).toBe(true);
+ expect(eventShopPurchase).not.toHaveBeenCalled();
+ await act(async()=>Simulate.click(button('История покупок')));
+ expect(container.querySelector('[data-testid="event-history"]').dataset.eventId).toBe('8');
+});
+
+test('the last purchased winter portrait is unavailable after the verified catalogue refresh',async()=>{
+ const after={...winter,balance:833,arts:winter.arts.map(art=>({...art,owned:true})),
+   products:[winterProducts[0],{...winterProducts[1],available:false,purchased:true}]};
+ getCurrentEventShop.mockResolvedValueOnce(bothShops(winter)).mockResolvedValueOnce(bothShops(after));
+ eventShopPurchase.mockResolvedValue({status:200,message:'Открыт новый образ',data:{remaining_currency:833,shop:after}});
+ await render();await choose('Случайный зимний арт');
+ await act(async()=>Simulate.click(button('Подтвердить покупку')));
+ expect(button('Приобретено').disabled).toBe(true);
+ expect(container.textContent).toContain('Снег: 833');
+ expect(container.querySelectorAll('[aria-label="Образы лавки"] .badge')).toHaveLength(2);
 });

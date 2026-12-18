@@ -55,6 +55,8 @@ const Shop = () => {
               <Tab eventKey="cooking" title="🍲 Кухня" mountOnEnter unmountOnExit><div className="mt-3"><CookingTab /></div></Tab>
               <Tab
                 eventKey="event"
+                mountOnEnter
+                unmountOnExit
                 title={
                   <span>
                     Магазин События

@@ -53,9 +53,9 @@ export const getCurrentEventShop = async () => {
   return response.data;
 };
 
-export const getEventShopHistory = async () => {
+export const getEventShopHistory = async (filters = {}) => {
   try {
-    const response = await apiClient.get(`/event-shop/history`);
+    const response = await apiClient.get(`/event-shop/history`, {params: filters});
     return response.data;
   } catch (error) {
     console.error("Error getting event shop history:", error);
