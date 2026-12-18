@@ -236,8 +236,9 @@ export default function GameLive({showCharacterLinks = false}){
       activeKeyboard.rows.some(row => row.some(button =>
           button.kind === 'command' && button.command?.trim().toLocaleLowerCase('ru') === 'где я'));
   const lastBot=[...messages].reverse().find(message=>message.role==='bot');
-  const restMatch=lastBot?.text?.match(/Вы начинаете отдых \((\d+) секунд\)/);
-  const restLeft=restMatch?Math.max(0,Math.ceil((Number(lastBot.time)+Number(restMatch[1])*1000-clock)/1000)):0;
+  const gameplayReply=[...messages].reverse().find(message=>message.role==='bot'&&!message.passive_notice);
+  const restMatch=gameplayReply?.text?.match(/Вы начинаете отдых \((\d+) секунд\)/);
+  const restLeft=restMatch?Math.max(0,Math.ceil((Number(gameplayReply.time)+Number(restMatch[1])*1000-clock)/1000)):0;
   const battle=player?.in_fight?[...messages].reverse().find(message=>message.role==='bot'&&/Текущий ход:|Свободных очков действий:/.test(message.text)):null;
   const battleAP=battle?.text.match(/🏃\s*(\d+)|Свободных очков действий:\s*(\d+)/);
   const combat=player?.in_fight?player?.combat:null;

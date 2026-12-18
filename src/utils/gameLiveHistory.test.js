@@ -53,3 +53,18 @@ test('an empty delta updates command status while a full reply replaces the hist
   expect(result.pending_command).toBe(pending);
   expect(mergeGameSnapshot(result, {delta: false, messages: [], revision: '0'}).messages).toEqual([]);
 });
+
+test('a passive snowball notice stays visible in history without superseding inline controls', () => {
+  const inline = {inline: true, buttons: []};
+  const prior = {
+    messages: [reply('12', 1000, null, inline)],
+    revision: '12',
+  };
+  const notice = {...reply('13', 2000, null, null), passive_notice: true};
+  const current = mergeGameSnapshot(prior, {delta: true, messages: [notice]});
+  expect(current.messages.map(message => message.id)).toEqual(['12', '13']);
+  expect(current.revision).toBe('12');
+  expect(normalizeGameHistory(current).displayMessageId).toBe('12');
+  expect(normalizeGameHistory(current).displayRevision).toBe('12');
+  expect(normalizeGameHistory({messages: current.messages, revision: '12'}).displayRevision).toBe('12');
+});

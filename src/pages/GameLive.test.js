@@ -329,3 +329,47 @@ test('a later reply without buttons falls back to the current reply keyboard', a
         text: 'Умения', revision: '3', source_message_id: '1',
     }), expect.anything());
 });
+
+test('an incoming snowball is shown without disabling the active inline button', async () => {
+    jest.useFakeTimers();
+    const action = 'winter*8*1*quest*glass_marks';
+    const keyboard = {inline:true, buttons:[[{action:{type:'text', label:'Осмотреть стекло',
+        payload:{full_command:action}}}]]};
+    const player = {name:'Тестер', current_health:100, max_health:100};
+    const noticeText = '❄ Игрок «Друг» бросает в вас снежок.';
+    api.get.mockResolvedValue({data:{revision:'12', cursor:'cursor-12', messages:[{
+        id:'12', role:'bot', text:'Выберите действие у снеговика', keyboard, time:1000,
+    }], player, pending_command:null}});
+    api.post.mockResolvedValue({status:202});
+    try {
+        await act(async () => root.render(<MemoryRouter><GameLive /></MemoryRouter>));
+        const situation = container.querySelector('.game-current-state');
+        expect(situation.querySelector('.game-draft-keyboard button').disabled).toBe(false);
+        api.get.mockResolvedValue({data:{delta:true, cursor:'cursor-13', messages:[{
+            id:'13', role:'bot', text:noticeText, keyboard:null, passive_notice:true, time:2000,
+        }], player, pending_command:null}});
+        await act(async () => jest.advanceTimersByTime(5000));
+        expect(situation.querySelector('.game-current-text').textContent).toBe('Выберите действие у снеговика');
+        expect(situation.querySelector('.game-latest-reply').textContent).toBe(noticeText);
+        expect(container.querySelector('.game-draft-log').textContent).toContain(noticeText);
+        const button = situation.querySelector('.game-draft-keyboard button');
+        expect(button.disabled).toBe(false);
+        await act(async () => button.click());
+        expect(api.post).toHaveBeenCalledWith('/game/commands', expect.objectContaining({
+            text:action, revision:'12', source_message_id:'12',
+        }), expect.anything());
+    } finally {
+        jest.useRealTimers();
+    }
+});
+
+test('a passive snowball notice does not interrupt the displayed rest countdown', async () => {
+    const now = Date.now();
+    api.get.mockResolvedValue({data:{revision:'12', messages:[
+        {id:'12', role:'bot', text:'Вы начинаете отдых (30 секунд)', time:now},
+        {id:'13', role:'bot', text:'В вас бросили снежок.', passive_notice:true, time:now+1},
+    ], player:{name:'Тестер', current_health:100, max_health:100}, pending_command:null}});
+    await act(async () => root.render(<MemoryRouter><GameLive /></MemoryRouter>));
+    expect(container.querySelector('.game-current-state [role="status"]').textContent).toContain('Отдых · осталось');
+    expect(container.querySelector('.game-latest-reply').textContent).toBe('В вас бросили снежок.');
+});

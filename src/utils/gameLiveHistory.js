@@ -24,7 +24,7 @@ export function normalizeGameHistory(snapshot) {
 }
 
 function activeBotReplies(messages) {
-  const replies = [...messages].reverse().filter(message => message.role === 'bot');
+  const replies = [...messages].reverse().filter(message => message.role === 'bot' && !message.passive_notice);
   const latestKeyboardId = Math.max(0, ...replies.filter(message => message.keyboard != null)
     .map(message => Number(message.id)));
   return replies.filter(message => !message.combat_report || Number(message.id) >= latestKeyboardId);
