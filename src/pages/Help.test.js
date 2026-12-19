@@ -155,7 +155,7 @@ test('the Rogue card shows the dash attack and miss changes for both saves', asy
     .find(card => card.querySelector('strong').textContent === 'Ловкач');
   const inCombat = rogue.querySelector('.class-guide__details p').textContent;
   expect(inCombat).toContain('«Удар на выходе»');
-  expect(inCombat).toContain('+3 к броску атаки и +75% основного оружейного урона');
+  expect(inCombat).toContain('+3 к броску атаки и +50% основного оружейного урона');
   expect(inCombat).toContain('Бонус расходуется даже при промахе');
   expect(inCombat).toContain('Повторный рывок подготавливает бонус заново, без накопления');
   expect(inCombat).toContain('«Проворный манёвр»');
@@ -186,7 +186,7 @@ test('public T3 cards expose their full mirror descriptions on demand', async ()
   expect(text).toBe(t3Descriptions['Ловкач']);
   expect(text).toContain('30% дополнительного шанса промаха');
   expect(text).toContain('Удар на выходе');
-  expect(text).toContain('+3 к броску атаки и +75% основного оружейного урона');
+  expect(text).toContain('+3 к броску атаки и +50% основного оружейного урона');
   expect(text).toContain('Бонус расходуется даже при промахе');
   expect(text).toContain('Проворный манёвр');
   expect(text).toContain('не менее 3 клеток');
