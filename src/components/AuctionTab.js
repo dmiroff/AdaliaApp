@@ -8,6 +8,7 @@ import { Spinner } from "react-bootstrap";
 import ItemFilters from './ItemFilters';
 import {emptyBrowse, productSorts} from '../utils/itemBrowseFields';
 import {browseLocalItems} from '../utils/localItemBrowse';
+import {formatAuctionDeadline} from '../utils/auctionTime';
 
 import CreateAuctionModal from "./CreateAuctionModal";
 import { fetchAuctionLots, createAuctionLot, placeBid, buyoutLot } from "../http/auction";
@@ -161,18 +162,27 @@ const AuctionTab = observer(() => {
       const response = await createAuctionLot(lotData);
       
       if (response.status) {
-        setSuccess(response.message);
+        const endTime = formatAuctionDeadline(response.data?.end_time);
+        const commission = response.data?.commission;
+        const created = Number.isSafeInteger(commission)
+          ? `Лот успешно создан. Комиссия: ${commission} 🌕.`
+          : response.message || 'Лот успешно создан.';
+        setSuccess([created, endTime && `Завершение: ${endTime}.`].filter(Boolean).join(' '));
         setShowCreateModal(false);
         await updateUserData();
         setRefreshTrigger(prev => prev + 1);
         
         setTimeout(() => setSuccess(""), 3000);
+        return response;
       }
+      const failure = new Error('Auction creation failed');
+      failure.auctionMessage = response.message || 'Ошибка при создании лота';
+      throw failure;
     } catch (error) {
-      console.error("Error creating lot:", error);
-      const errorMessage = error.response?.data?.detail || "Ошибка при создании лота";
-      showErrorInModal(errorMessage);
-      setError(errorMessage);
+      // The form handles the quote conflict and preserves its values. Other
+      // creation errors are also displayed there, alongside the submit button.
+      if (error.response?.status !== 409) console.error('Error creating lot:', error);
+      throw error;
     }
   };
 
@@ -351,10 +361,10 @@ const AuctionTab = observer(() => {
   );
 });
 
-// Карточка лота – без таймера и проверки завершённости
 const AuctionLotCard = ({ lot, onBidClick, onBuyoutClick, onViewHistory, currentUserId }) => {
   const isMyLot = lot.user_id === currentUserId;
   const isMyBid = lot.last_stake_user_id === currentUserId;
+  const endTime = formatAuctionDeadline(lot.end_time);
 
   return (
     <Card className={`fantasy-card h-100 ${isMyLot ? 'border-warning' : ''}`}>
@@ -374,6 +384,7 @@ const AuctionLotCard = ({ lot, onBidClick, onBuyoutClick, onViewHistory, current
             {lot.buyout_price > 0 && `Выкуп: ${lot.buyout_price} 🌕`}
             {lot.buyout_price === 0 && `Выкуп: недоступен`}
             <br/>Шаг ставки: {lot.price_step} 🌕
+            {endTime && <><br/>Завершение: <strong>{endTime}</strong></>}
           </small>
         </Card.Text>
         <div className="mt-auto">

@@ -1,6 +1,26 @@
 // src/components/CreateAuctionModal.js
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Modal, Button, Form, Row, Col, Alert, Card } from "react-bootstrap";
+import { fetchAuctionQuote } from '../http/auction';
+import { auctionRemainingSeconds, estimateLegacyAuctionQuote, formatAuctionRemaining, formatAuctionTime,
+  isAuctionQuote, millisecondsUntilMoscowMidnight, parseAuctionTime } from '../utils/auctionTime';
+
+const DURATIONS = [
+  { hours: 24, label: '1 календарный день' },
+  { hours: 48, label: '2 календарных дня' },
+  { hours: 72, label: '3 календарных дня' },
+  { hours: 168, label: '7 календарных дней' },
+];
+const QUOTE_CHANGED = 'Дата завершения изменилась. Проверьте новый срок и подтвердите размещение ещё раз.';
+const readClock = () => ({ wall: Date.now(), monotonic: performance.now() });
+
+const errorMessage = (error, fallback) => {
+  const detail = error?.response?.data?.detail;
+  if (typeof detail === 'string') return detail;
+  if (typeof detail?.message === 'string') return detail.message;
+  if (!error?.response && typeof error?.auctionMessage === 'string') return error.auctionMessage;
+  return fallback;
+};
 
 const CreateAuctionModal = ({ show, onHide, onCreate, playerData, inventoryItems }) => {
   const [selectedItem, setSelectedItem] = useState(null);
@@ -14,6 +34,24 @@ const CreateAuctionModal = ({ show, onHide, onCreate, playerData, inventoryItems
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [filteredItems, setFilteredItems] = useState([]);
+  const [quoteState, setQuoteState] = useState({ status: 'idle' });
+  const [quoteRefresh, setQuoteRefresh] = useState(0);
+  const [quoteNotice, setQuoteNotice] = useState('');
+  const [clockNow, setClockNow] = useState(readClock);
+  const quoteRequest = useRef(0);
+  const previousQuote = useRef(null);
+
+  const durationHours = formData.duration_hours;
+  const quoteStatus = quoteState.durationHours === durationHours ? quoteState.status : 'loading';
+  const quote = quoteStatus === 'ready' ? quoteState.quote : null;
+  const legacyQuote = quoteStatus === 'legacy';
+  const displayedQuote = quote || (legacyQuote ? estimateLegacyAuctionQuote(durationHours, clockNow.wall) : null);
+  const remaining = displayedQuote ? auctionRemainingSeconds(displayedQuote,
+    quote ? clockNow.monotonic - quoteState.receivedAt : 0) : 0;
+  const shorterLease = displayedQuote && (displayedQuote.shorter_than_paid_days || remaining < displayedQuote.paid_days * 86400);
+  const canPublish = Boolean(displayedQuote && remaining > 0);
+  const commission = displayedQuote?.commission ?? null;
+  const formattedEnd = displayedQuote && formatAuctionTime(displayedQuote.end_time);
 
   // Используем переданные данные через пропсы
   const playerMoney = playerData?.money || 0;
@@ -29,16 +67,69 @@ const CreateAuctionModal = ({ show, onHide, onCreate, playerData, inventoryItems
         duration_hours: 24
       });
       setError("");
+      setQuoteNotice('');
       setSearchQuery("");
       setLoading(false);
-      setFilteredItems(inventoryItems || []);
     }
-  }, [show, inventoryItems]);
+  }, [show]);
+
+  useEffect(() => {
+    if (!show) {
+      previousQuote.current = null;
+      setQuoteState({ status: 'idle' });
+      return;
+    }
+    const request = ++quoteRequest.current;
+    setQuoteState({ status: 'loading', durationHours });
+    fetchAuctionQuote(durationHours).then(result => {
+      if (request !== quoteRequest.current) return;
+      if (!isAuctionQuote(result, durationHours)) {
+        setQuoteState({ status: 'error', durationHours, message: 'Сервер вернул некорректный срок аукциона.' });
+        return;
+      }
+      if (previousQuote.current?.duration_hours === durationHours &&
+          previousQuote.current.end_time !== result.end_time) {
+        setQuoteNotice(QUOTE_CHANGED);
+      }
+      previousQuote.current = result;
+      const received = readClock();
+      setClockNow(received);
+      setQuoteState({ status: 'ready', durationHours, quote: result, receivedAt: received.monotonic });
+    }).catch(error => {
+      if (request !== quoteRequest.current) return;
+      if ([404, 405, 501].includes(error.response?.status)) {
+        // A rolling deployment may temporarily serve the older auction API.
+        previousQuote.current = null;
+        setClockNow(readClock());
+        setQuoteState({ status: 'legacy', durationHours });
+        return;
+      }
+      setQuoteState({ status: 'error', durationHours,
+        message: errorMessage(error, 'Не удалось уточнить срок аукциона.') });
+    });
+    return () => {
+      if (quoteRequest.current === request) quoteRequest.current += 1;
+    };
+  }, [show, durationHours, quoteRefresh]);
+
+  useEffect(() => {
+    if (!show || (!quote && !legacyQuote)) return;
+    const serverMidnight = millisecondsUntilMoscowMidnight(quote ? parseAuctionTime(quote.server_time).getTime() : Date.now());
+    const localElapsed = quote ? Math.max(0, performance.now() - quoteState.receivedAt) : 0;
+    const timer = setTimeout(() => setQuoteRefresh(value => value + 1), Math.max(0, serverMidnight - localElapsed) + 200);
+    return () => clearTimeout(timer);
+  }, [show, quote, legacyQuote, quoteState.receivedAt]);
+
+  useEffect(() => {
+    if (!show || (!quote && !legacyQuote)) return;
+    const timer = setInterval(() => setClockNow(readClock()), 15000);
+    return () => clearInterval(timer);
+  }, [show, quote, legacyQuote]);
 
   // Фильтрация по поиску
   useEffect(() => {
     if (searchQuery) {
-      const filtered = inventoryItems.filter(item => 
+      const filtered = (inventoryItems || []).filter(item =>
         item.name && item.name.toLowerCase().includes(searchQuery.toLowerCase())
       );
       setFilteredItems(filtered);
@@ -84,12 +175,16 @@ const CreateAuctionModal = ({ show, onHide, onCreate, playerData, inventoryItems
       return;
     }
 
-    const commission = Math.ceil(formData.duration_hours / 24) * 500;
+    if (!canPublish || commission === null) {
+      setError('Сначала необходимо уточнить срок завершения аукциона.');
+      return;
+    }
     if (playerMoney < commission) {
       setError(`Недостаточно монет для оплаты комиссии: ${commission} 🌕`);
       return;
     }
 
+    setError('');
     setLoading(true);
     try {
       const lotData = {
@@ -98,13 +193,31 @@ const CreateAuctionModal = ({ show, onHide, onCreate, playerData, inventoryItems
         start_price: startPrice,
         price_step: priceStep,
         buyout_price: buyoutPrice,
-        duration_hours: formData.duration_hours
+        duration_hours: durationHours,
+        ...(quote && { expected_end_time: quote.end_time }),
       };
 
       await onCreate(lotData);
     } catch (error) {
-      console.error("Error in handleCreate:", error);
-      setError("Ошибка при создании лота");
+      if (error.response?.status === 409) {
+        const detail = error.response.data?.detail;
+        if (isAuctionQuote(detail?.quote, durationHours)) {
+          // Invalidate any concurrently loading quote before accepting the
+          // server's authoritative replacement. Keep the item and all prices.
+          quoteRequest.current += 1;
+          previousQuote.current = detail.quote;
+          const received = readClock();
+          setClockNow(received);
+          setQuoteState({ status: 'ready', durationHours, quote: detail.quote, receivedAt: received.monotonic });
+          setQuoteNotice(errorMessage(error, QUOTE_CHANGED));
+          return;
+        }
+        setQuoteNotice(errorMessage(error, QUOTE_CHANGED));
+        setQuoteState({ status: 'loading', durationHours });
+        setQuoteRefresh(value => value + 1);
+        return;
+      }
+      setError(errorMessage(error, 'Ошибка при создании лота'));
     } finally {
       setLoading(false);
     }
@@ -261,29 +374,58 @@ const CreateAuctionModal = ({ show, onHide, onCreate, playerData, inventoryItems
                   </Form.Text>
                 </Form.Group>
 
-                <Form.Group className="mb-3">
+                <Form.Group className="mb-3" controlId="auction-duration">
                   <Form.Label>Время действия</Form.Label>
                   <Form.Select
-                    value={formData.duration_hours}
-                    onChange={(e) => setFormData({
-                      ...formData, 
-                      duration_hours: Number(e.target.value)
-                    })}
+                    value={durationHours}
+                    disabled={loading}
+                    onChange={(e) => {
+                      setQuoteNotice('');
+                      setFormData(prev => ({ ...prev, duration_hours: Number(e.target.value) }));
+                    }}
                   >
-                    <option value={24}>24 часа</option>
-                    <option value={48}>48 часов</option>
-                    <option value={72}>72 часа</option>
-                    <option value={168}>7 дней</option>
+                    {DURATIONS.map(({ hours, label }) => (
+                      <option key={hours} value={hours}>
+                        {label}
+                      </option>
+                    ))}
                   </Form.Select>
-                  <Form.Text className="text-muted">
-                    Комиссия: {Math.ceil(formData.duration_hours / 24) * 500} 🌕
-                  </Form.Text>
+                  {displayedQuote && (
+                    <div className="mt-2" aria-live="polite">
+                      <p className="mb-1"><strong>{legacyQuote ? 'Ориентировочное завершение' : 'Завершение'}: {formattedEnd}</strong></p>
+                      {remaining > 0 ? (shorterLease ? (
+                        <Alert variant="warning" className="mt-2 mb-0">
+                          <strong>Внимание:</strong> до завершения фактически {formatAuctionRemaining(remaining)}.
+                          {' '}Комиссия за выбранные календарные дни составляет {commission} 🌕.
+                        </Alert>
+                      ) : <p className="mb-0">До завершения {formatAuctionRemaining(remaining)}.</p>) : (
+                        <Form.Text role="status">Срок изменился, уточняем новую дату…</Form.Text>
+                      )}
+                    </div>
+                  )}
+                  {quoteStatus === 'loading' && <Form.Text role="status">Уточняем срок и комиссию…</Form.Text>}
+                  {quoteStatus === 'error' && (
+                    <Alert variant="warning" className="mt-2 mb-0">
+                      {quoteState.message}{' '}
+                      <Button variant="link" className="p-0" disabled={loading}
+                        onClick={() => setQuoteRefresh(value => value + 1)}>
+                        Повторить запрос
+                      </Button>
+                    </Alert>
+                  )}
+                  {legacyQuote && (
+                    <Alert variant="warning" className="mt-2 mb-0">
+                      Сервер пока не возвращает предварительный расчёт. Показанное время рассчитано по часам устройства.
+                      Точную дату сервер сообщит после размещения.
+                    </Alert>
+                  )}
+                  {quoteNotice && <Alert variant="info" className="mt-2 mb-0">{quoteNotice}</Alert>}
                 </Form.Group>
 
                 <div className="fantasy-card p-2 bg-light">
                   <small className="fantasy-text-muted">
                     💰 Ваш баланс: <strong>{playerMoney} 🌕</strong><br/>
-                    📦 Комиссия: <strong>{Math.ceil(formData.duration_hours / 24) * 500} 🌕</strong>
+                    📦 Комиссия: <strong>{commission === null ? 'Уточняется' : `${commission} 🌕`}</strong>
                   </small>
                 </div>
               </Form>
@@ -302,9 +444,9 @@ const CreateAuctionModal = ({ show, onHide, onCreate, playerData, inventoryItems
         <Button 
           className="fantasy-btn fantasy-btn-gold"
           onClick={handleCreate}
-          disabled={!selectedItem || loading || !formData.start_price || !formData.price_step}
+          disabled={!selectedItem || loading || !canPublish || !formData.start_price || !formData.price_step}
         >
-          {loading ? "Создание..." : "🏷️ Выставить на аукцион"}
+          {loading ? 'Создание...' : legacyQuote ? '🏷️ Выставить с ориентировочным сроком' : '🏷️ Выставить на аукцион'}
         </Button>
       </Modal.Footer>
     </Modal>

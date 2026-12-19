@@ -10,12 +10,19 @@ export const fetchAuctionLots = async () => {
   }
 };
 
+export const fetchAuctionQuote = async (durationHours) => {
+    const response = await apiClient.get('/auction/quote', {
+        params: { duration_hours: durationHours },
+    });
+    return response.data;
+};
+
 export const createAuctionLot = async (lotData) => {
   try {
     const response = await apiClient.post(`/auction/lots`, lotData);
     return response.data;
   } catch (error) {
-    console.error("Error creating auction lot:", error);
+    if (error.response?.status !== 409) console.error("Error creating auction lot:", error);
     throw error;
   }
 };
