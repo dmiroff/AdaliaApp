@@ -494,6 +494,28 @@ export const storeAllResources = async (guildId, playerId, resourceType) => {
   }
 };
 
+// Сложить выбранное количество одного ресурса. Игрок определяется по JWT.
+export const storeResource = async (guildId, itemId, quantity) => {
+  try {
+    const response = await apiClient.post(
+      `/guild/${guildId}/settlement/storage/store`,
+      { item_id: String(itemId), quantity },
+      { headers: getAuthHeaders() }
+    );
+    return {
+      status: response.status,
+      data: response.data.data || response.data,
+      message: response.data.message || "Ресурс сложен на склад"
+    };
+  } catch (error) {
+    return {
+      status: error.response?.status || 500,
+      message: extractErrorMessage(error),
+      data: error.response?.data?.data || null
+    };
+  }
+};
+
 // Получить данные склада
 export const getStorageData = async (guildId) => {
   try {
@@ -1491,6 +1513,7 @@ export const settlementService = {
   getHireCost,
   addItemsToSettlementStorage,
   takeResource,
+  storeResource,
   storeAllResources,
   getPlayerResources,
   hireHero

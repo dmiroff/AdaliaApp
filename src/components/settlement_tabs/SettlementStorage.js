@@ -1,4 +1,4 @@
-import React, { useState, useContext, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useContext, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   Card, 
   Table, 
@@ -18,6 +18,8 @@ import { observer } from "mobx-react-lite";
 import { Context } from "../../index";
 import { toJS } from 'mobx';
 import { settlementService } from '../../services/SettlementService';
+import { readSession, isSessionCurrent } from '../../http/session';
+import SettlementDepositModal, { depositLimit, validDepositQuantity } from './SettlementDepositModal';
 
 // Полный список реагентов (без изменений)
 const RESOURCES_DATA = {
@@ -681,7 +683,6 @@ const TakeResourceModal = ({
 const SettlementStorage = observer(() => {
   const { settlement, user, guild } = useContext(Context);
   
-  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [debugMode, setDebugMode] = useState(false);
   
@@ -691,54 +692,109 @@ const SettlementStorage = observer(() => {
   
   const [storeAllLoading, setStoreAllLoading] = useState(false);
   const [storeHidesLoading, setStoreHidesLoading] = useState(false);
+  const [depositCategory, setDepositCategory] = useState(null);
+  const [depositLoading, setDepositLoading] = useState(false);
+  const [depositError, setDepositError] = useState(null);
+  const [storageView, setStorageView] = useState(null);
+  const [storageLoading, setStorageLoading] = useState(true);
+  const [storageError, setStorageError] = useState(null);
+  const pendingOperation = useRef(false);
+  const latestStorageRequest = useRef(0);
+  const notificationTimer = useRef(null);
   
   const [notification, setNotification] = useState({ show: false, type: '', message: '' });
   
-  const [playerInventory, setPlayerInventory] = useState({});
+  const [inventoryView, setInventoryView] = useState(null);
   const [hasMessenger, setHasMessenger] = useState(false);
   const [inventoryError, setInventoryError] = useState(null);
   const [inventoryLoading, setInventoryLoading] = useState(true);
   
   const showNotification = (type, message) => {
-    setNotification({ 
-      show: true, 
-      type, 
-      message: safeToString(message) 
-    });
-    setTimeout(() => setNotification({ show: false, type: '', message: '' }), 5000);
+    clearTimeout(notificationTimer.current);
+    setNotification({ show: true, type, message: safeToString(message) });
+    notificationTimer.current = setTimeout(() => setNotification({ show: false, type: '', message: '' }), 5000);
   };
-  
+  useEffect(() => () => clearTimeout(notificationTimer.current), []);
+
   const playerId = user.user?.id;
+  const guildId = guild.guildData?.id;
+  const scope = `${playerId}/${guildId}`;
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const playerInventory = inventoryView?.scope === scope ? inventoryView.resources : null;
+  const snapshot = storageView?.scope === scope ? storageView.data : null;
+  const hasDepositContract = Array.isArray(snapshot?.deposit_items) && typeof snapshot.can_deposit === 'boolean';
+  const canDeposit = hasDepositContract && snapshot.can_deposit;
+  const blockedReason = hasDepositContract && !canDeposit ? (snapshot.deposit_block_reason || 'Сейчас складывать ресурсы недоступно.') : null;
+  const constructionDepositItems = hasDepositContract ? snapshot.deposit_items.filter(item => item.resource_type === 'construction') : [];
+  const hidesDepositItems = hasDepositContract ? snapshot.deposit_items.filter(item => item.resource_type === 'hides') : [];
+  const mutationBusy = storeAllLoading || storeHidesLoading || takeLoading || depositLoading;
+
   const fetchInventoryData = useCallback(async () => {
     if (!playerId) return false;
+    const session = readSession();
+    const current = () => scopeRef.current === scope && isSessionCurrent(session);
     setInventoryLoading(true);
     setInventoryError(null);
     try {
       const response = await settlementService.getPlayerResources(playerId, 'settlement');
+      if (!current()) return false;
       if (response.status !== 200 || !response.data?.resources) {
         throw new Error('Не удалось загрузить ресурсы. Нажмите «Обновить», чтобы повторить.');
       }
-      setPlayerInventory(response.data.resources);
+      setInventoryView({ scope, resources: response.data.resources });
       setHasMessenger(Boolean(response.data.has_messenger));
       return true;
     } catch (error) {
-      setInventoryError(error.message);
+      if (current()) setInventoryError(error.message);
       return false;
     } finally {
-      setInventoryLoading(false);
+      if (current()) setInventoryLoading(false);
     }
-  }, [playerId]);
-  
+  }, [playerId, scope]);
+
+  const publishStorageView = useCallback((data, syncSettlement = false) => {
+    if (!data?.resources || typeof data.resources !== 'object' || Array.isArray(data.resources)) return false;
+    setStorageView({ scope, data });
+    if (syncSettlement && settlement.setSettlementData && settlement.settlementData) {
+      const current = toJS(settlement.settlementData);
+      settlement.setSettlementData({ ...current, storage: data.resources,
+        ...(current.resources ? { resources: data.resources } : {}) });
+    }
+    return true;
+  }, [scope, settlement]);
+
+  const fetchStorageData = useCallback(async (syncSettlement = false) => {
+    if (guildId == null || !playerId) return false;
+    const session = readSession();
+    const request = ++latestStorageRequest.current;
+    const current = () => request === latestStorageRequest.current && scopeRef.current === scope && isSessionCurrent(session);
+    setStorageLoading(true);
+    setStorageError(null);
+    try {
+      const result = await settlementService.getStorageData(guildId);
+      if (!current()) return false;
+      if (result.status !== 200 || !publishStorageView(result.data, syncSettlement)) {
+        throw new Error(result.message || 'Не удалось загрузить склад поселения.');
+      }
+      return true;
+    } catch (error) {
+      if (current()) {
+        setStorageError(error.message || 'Не удалось загрузить склад поселения.');
+        setStorageView(null);
+      }
+      return false;
+    } finally {
+      if (current()) setStorageLoading(false);
+    }
+  }, [guildId, playerId, scope, publishStorageView]);
+
   const storageData = useMemo(() => {
-    if (!settlement.settlementData) return {};
+    if (snapshot) return snapshot.resources;
     const data = settlement.settlementData;
-    return data.resources || data.storage || {};
-  }, [settlement.settlementData]);
-  
-  const guildId = useMemo(() => {
-    return guild.guildData?.id;
-  }, [guild.guildData]);
-  
+    return data?.resources || data?.storage || {};
+  }, [snapshot, settlement.settlementData]);
+
   const playerRole = useMemo(() => {
     if (guild.guildData && guild.guildData.player_role) {
       return guild.guildData.player_role;
@@ -758,25 +814,47 @@ const SettlementStorage = observer(() => {
     return playerRole === 'officer' || playerRole === 'leader';
   }, [playerRole]);
   
-  const refreshAllData = async () => {
+  const refreshAllData = async (notify = true) => {
+    const session = readSession();
+    const current = () => scopeRef.current === scope && isSessionCurrent(session);
     setRefreshing(true);
     try {
-      if (settlement.fetchSettlementData && hasGuildData && guildId !== undefined) {
+      if (settlement.fetchSettlementData && hasGuildData && guildId != null) {
         await settlement.fetchSettlementData(guildId);
       }
-      if (await fetchInventoryData()) showNotification('success', 'Данные обновлены');
+      if (!current()) return false;
+      const [inventoryOk, storageOk] = await Promise.all([fetchInventoryData(), fetchStorageData()]);
+      if (current() && notify !== false && inventoryOk && storageOk) showNotification('success', 'Данные обновлены');
+      return storageOk;
     } catch (error) {
-      console.error('Error refreshing data:', error);
-      showNotification('error', 'Ошибка при обновлении данных');
+      if (current()) showNotification('error', 'Ошибка при обновлении данных');
+      return false;
     } finally {
-      setRefreshing(false);
+      if (current()) setRefreshing(false);
     }
   };
-  
+
   useEffect(() => {
-    fetchInventoryData();
-  }, [fetchInventoryData]);
-  
+    setDepositCategory(null);
+    setDepositError(null);
+    setShowTakeModal(false);
+    setSelectedResource(null);
+    setRefreshing(false);
+    setStorageView(null);
+    setStorageError(null);
+    setInventoryView(null);
+    setInventoryError(null);
+    setHasMessenger(false);
+  }, [scope]);
+
+  useEffect(() => {
+    if (!settlement.activeTab || settlement.activeTab === 'storage') {
+      fetchInventoryData();
+      fetchStorageData();
+    }
+    return () => { latestStorageRequest.current += 1; };
+  }, [fetchInventoryData, fetchStorageData, settlement.activeTab]);
+
   const getPlayerResourcesByType = useMemo(() => {
     if (!playerInventory || typeof playerInventory !== 'object' || Object.keys(playerInventory).length === 0) {
       return { construction: [], hides: [], leatherTier: [], other: [], all: [] };
@@ -874,6 +952,13 @@ const SettlementStorage = observer(() => {
   
   // FIXED: 2 formats support for storage usage calculation
   const storageUsage = useMemo(() => {
+    if (snapshot?.capacity) {
+      const used = Number(snapshot.capacity.used);
+      const capacity = Number(snapshot.capacity.max);
+      if (Number.isFinite(used) && Number.isFinite(capacity)) {
+        return { used, capacity, percentage: capacity > 0 ? used / capacity * 100 : 0 };
+      }
+    }
     if (!storageData || typeof storageData !== 'object') {
       return { used: 0, capacity: 1000, percentage: 0 };
     }
@@ -890,9 +975,10 @@ const SettlementStorage = observer(() => {
     const percentage = maxCapacity > 0 ? (used / maxCapacity) * 100 : 0;
     
     return { used, capacity: maxCapacity, percentage };
-  }, [storageData, settlement.settlementData]);
+  }, [storageData, settlement.settlementData, snapshot]);
   
   const handleOpenTakeModal = (resource) => {
+    if (pendingOperation.current) return;
     if (!canTakeResources) {
       showNotification('warning', 'Только офицеры и лидер гильдии могут забирать ресурсы со склада');
       return;
@@ -908,6 +994,7 @@ const SettlementStorage = observer(() => {
   };
   
   const handleTakeResource = async (resourceId, quantity) => {
+    if (pendingOperation.current) return;
     if (!hasGuildData) {
       showNotification('error', 'Вы не состоите в гильдии');
       return;
@@ -917,6 +1004,7 @@ const SettlementStorage = observer(() => {
       return;
     }
     
+    pendingOperation.current = true;
     setTakeLoading(true);
     try {
       const finalResourceId = resourceId;
@@ -932,7 +1020,7 @@ const SettlementStorage = observer(() => {
       
       if (result.status === 200) {
         showNotification('success', result.message || 'Ресурс успешно забран');
-        await refreshAllData();
+        await refreshAllData(false);
         setShowTakeModal(false);
         setSelectedResource(null);
       } else {
@@ -942,11 +1030,13 @@ const SettlementStorage = observer(() => {
       console.error('Error taking resource:', error);
       showNotification('error', error.message || 'Произошла ошибка при взятии ресурса');
     } finally {
+      pendingOperation.current = false;
       setTakeLoading(false);
     }
   };
   
   const handleStoreAllConstruction = async () => {
+    if (pendingOperation.current || !canStoreConstruction) return;
     if (!hasGuildData) {
       showNotification('error', 'Вы не состоите в гильдии');
       return;
@@ -956,19 +1046,20 @@ const SettlementStorage = observer(() => {
       return;
     }
     
-    const constructionResources = getPlayerResourcesByType.construction;
+    const constructionResources = constructionInventory;
     if (constructionResources.length === 0) {
       showNotification('info', 'У вас нет строительных материалов для складывания');
       return;
     }
     
+    pendingOperation.current = true;
     setStoreAllLoading(true);
     try {
       const result = await settlementService.storeAllResources(guildId, playerId, 'construction');
       
       if (result.status === 200) {
         showNotification('success', result.message || 'Строительные материалы успешно сложены на склад');
-        await refreshAllData();
+        await refreshAllData(false);
       } else {
         showNotification('error', result.message || 'Произошла ошибка при складывании материалов');
       }
@@ -976,11 +1067,13 @@ const SettlementStorage = observer(() => {
       console.error('Error storing construction resources:', error);
       showNotification('error', 'Произошла ошибка при складывании материалов');
     } finally {
+      pendingOperation.current = false;
       setStoreAllLoading(false);
     }
   };
   
   const handleStoreAllHides = async () => {
+    if (pendingOperation.current || !canStoreHides) return;
     if (!hasGuildData) {
       showNotification('error', 'Вы не состоите в гильдии');
       return;
@@ -990,22 +1083,21 @@ const SettlementStorage = observer(() => {
       return;
     }
     
-    const hideResources = getPlayerResourcesByType.hides;
-    const leatherTierResources = getPlayerResourcesByType.leatherTier;
-    const allHideResources = [...hideResources, ...leatherTierResources];
+    const allHideResources = hidesInventory;
     
     if (allHideResources.length === 0) {
       showNotification('info', 'У вас нет шкур для складывания');
       return;
     }
     
+    pendingOperation.current = true;
     setStoreHidesLoading(true);
     try {
       const result = await settlementService.storeAllResources(guildId, playerId, 'hides');
       
       if (result.status === 200) {
         showNotification('success', result.message || 'Шкуры успешно сложены на склад');
-        await refreshAllData();
+        await refreshAllData(false);
       } else {
         showNotification('error', result.message || 'Произошла ошибка при складывании шкур');
       }
@@ -1013,19 +1105,62 @@ const SettlementStorage = observer(() => {
       console.error('Error storing hides:', error);
       showNotification('error', 'Произошла ошибка при складывании шкур');
     } finally {
+      pendingOperation.current = false;
       setStoreHidesLoading(false);
     }
   };
   
-  const getPlayerHidesCountByTier = (tier) => {
-    const allHides = [...getPlayerResourcesByType.hides, ...getPlayerResourcesByType.leatherTier];
-    return allHides.reduce((sum, hide) => sum + hide.amount, 0);
+  const constructionInventory = hasDepositContract ? constructionDepositItems : getPlayerResourcesByType.construction;
+  const hidesInventory = hasDepositContract ? hidesDepositItems : [...getPlayerResourcesByType.hides, ...getPlayerResourcesByType.leatherTier];
+  const sumInventory = items => items.reduce((total, item) => total + Number(item.count ?? item.amount ?? 0), 0);
+  const inventoryUnavailable = hasDepositContract ? storageLoading || Boolean(storageError) : inventoryLoading || Boolean(inventoryError);
+  const operationsUnavailable = mutationBusy || refreshing || storageLoading || Boolean(storageError);
+  const canStoreConstruction = !operationsUnavailable && !inventoryUnavailable && (hasDepositContract
+    ? canDeposit && constructionDepositItems.some(item => depositLimit(item) > 0)
+    : constructionInventory.length > 0);
+  const canStoreHides = !operationsUnavailable && !inventoryUnavailable && (hasDepositContract
+    ? canDeposit && hidesDepositItems.some(item => depositLimit(item) > 0)
+    : hidesInventory.length > 0);
+
+  const handleOpenDeposit = category => {
+    if (!canDeposit || operationsUnavailable) return;
+    setDepositError(null);
+    setDepositCategory(category);
   };
-  
-  const getPlayerConstructionCount = () => {
-    return getPlayerResourcesByType.construction.reduce((sum, resource) => sum + resource.amount, 0);
+
+  const handleStoreResource = async (itemId, quantity) => {
+    const item = snapshot?.deposit_items?.find(row => String(row.item_id) === itemId && row.resource_type === depositCategory);
+    if (pendingOperation.current || operationsUnavailable || !canDeposit || !validDepositQuantity(quantity, item)) return;
+    const session = readSession();
+    const current = () => scopeRef.current === scope && isSessionCurrent(session);
+    pendingOperation.current = true;
+    setDepositLoading(true);
+    setDepositError(null);
+    try {
+      const result = await settlementService.storeResource(guildId, itemId, quantity);
+      if (!current()) return;
+      if (result.status === 200) {
+        // The reply includes the authoritative remaining inventory and capacity.
+        if (!Array.isArray(result.data?.deposit_items) || !publishStorageView(result.data, true)) await fetchStorageData(true);
+        if (!current()) return;
+        setDepositCategory(null);
+        const moved = result.data?.deposited;
+        showNotification('success', moved ? `Сложено на склад: ${moved.name} × ${moved.count}` : (result.message || 'Ресурс сложен на склад'));
+      } else {
+        setDepositError(result.message || 'Не удалось сложить ресурс.');
+        await fetchStorageData(true);
+      }
+    } catch (error) {
+      if (current()) {
+        setDepositError(error.message || 'Не удалось сложить ресурс.');
+        await fetchStorageData(true);
+      }
+    } finally {
+      pendingOperation.current = false;
+      setDepositLoading(false);
+    }
   };
-  
+
   const hasGuildData = useMemo(() => {
     return guild.guildData && guild.guildData.has_guild;
   }, [guild.guildData]);
@@ -1063,19 +1198,7 @@ const SettlementStorage = observer(() => {
     );
   }
   
-  if (inventoryLoading) {
-    return (
-      <Container>
-        <Card className="fantasy-card">
-          <Card.Body className="text-center py-5">
-            <Spinner animation="border" variant="primary" />
-            <p className="mt-3 fantasy-text-muted">Загрузка инвентаря...</p>
-          </Card.Body>
-        </Card>
-      </Container>
-    );
-  }
-  
+
   return (
     <Container fluid className="castle-storage-container">
       {notification.show && (
@@ -1130,10 +1253,10 @@ const SettlementStorage = observer(() => {
                 variant="outline-info" 
                 size="sm"
                 onClick={refreshAllData}
-                disabled={refreshing || inventoryLoading}
+                disabled={mutationBusy || refreshing || inventoryLoading || storageLoading}
                 className="fantasy-btn"
               >
-                {(refreshing || inventoryLoading) ? (
+                {(refreshing || inventoryLoading || storageLoading) ? (
                   <Spinner animation="border" size="sm" />
                 ) : (
                   <>
@@ -1164,12 +1287,14 @@ const SettlementStorage = observer(() => {
                 Использовано: {storageUsage.percentage.toFixed(1)}%
               </small>
               <small className="fantasy-text-muted">
-                Свободно: {(storageUsage.capacity - storageUsage.used).toLocaleString()}
+                Свободно: {Math.max(0, storageUsage.capacity - storageUsage.used).toLocaleString()}
               </small>
             </div>
           </div>
           
-          {inventoryError && <Alert variant="warning">{inventoryError}</Alert>}
+          {storageError && <Alert variant="warning">{storageError} Нажмите «Обновить», чтобы повторить.</Alert>}
+          {inventoryError && !hasDepositContract && <Alert variant="warning">{inventoryError}</Alert>}
+          {blockedReason && <Alert variant="warning">{blockedReason}</Alert>}
           <Row className="mb-4">
             <Col md={6} className="mb-3 mb-md-0">
               <Card className="fantasy-card h-100">
@@ -1180,16 +1305,23 @@ const SettlementStorage = observer(() => {
                   </h6>
                   <div className="mb-3">
                     <Badge bg="info" className="fantasy-badge p-2 mb-2 d-block">
-                      {inventoryError ? 'Ресурсы не загружены' : `У вас: ${getPlayerResourcesByType.construction.length} видов`}
+                      {inventoryUnavailable ? 'Ресурсы не загружены' : `У вас: ${constructionInventory.length} видов`}
                     </Badge>
                     <Badge bg="success" className="fantasy-badge p-2 d-block">
-                      {inventoryError ? 'Всего: —' : `Всего: ${getPlayerConstructionCount()} шт`}
+                      {inventoryUnavailable ? 'Всего: —' : `Всего: ${sumInventory(constructionInventory)} шт`}
                     </Badge>
                   </div>
+                  {hasDepositContract && (
+                    <Button variant="success" className="fantasy-btn w-100 mb-2"
+                      onClick={() => handleOpenDeposit('construction')}
+                      disabled={!canDeposit || operationsUnavailable || !constructionDepositItems.length}>
+                      Выбрать материалы
+                    </Button>
+                  )}
                   <Button 
                     variant="outline-success" 
                     onClick={handleStoreAllConstruction}
-                    disabled={storeAllLoading || getPlayerResourcesByType.construction.length === 0 || inventoryLoading || Boolean(inventoryError)}
+                    disabled={!canStoreConstruction}
                     className="fantasy-btn w-100"
                   >
                     {storeAllLoading ? (
@@ -1204,7 +1336,7 @@ const SettlementStorage = observer(() => {
                   {debugMode && (
                     <div className="mt-2">
                       <small className="text-muted d-block">
-                        Ресурсы: {getPlayerResourcesByType.construction.map(r => `${safeToString(r.name)}(${r.amount})`).join(', ') || 'нет'}
+                        Ресурсы: {constructionInventory.map(r => `${safeToString(r.name)}(${r.count ?? r.amount})`).join(', ') || 'нет'}
                       </small>
                     </div>
                   )}
@@ -1221,16 +1353,23 @@ const SettlementStorage = observer(() => {
                   </h6>
                   <div className="mb-3">
                     <Badge bg="info" className="fantasy-badge p-2 mb-2 d-block">
-                      {inventoryError ? 'Ресурсы не загружены' : `Всего видов: ${getPlayerResourcesByType.hides.length + getPlayerResourcesByType.leatherTier.length}`}
+                      {inventoryUnavailable ? 'Ресурсы не загружены' : `Всего видов: ${hidesInventory.length}`}
                     </Badge>
                     <Badge bg="success" className="fantasy-badge p-2 d-block">
-                      {inventoryError ? 'Всего: —' : `Всего: ${getPlayerHidesCountByTier('all') + getPlayerResourcesByType.leatherTier.reduce((sum, r) => sum + r.amount, 0)}`}
+                      {inventoryUnavailable ? 'Всего: —' : `Всего: ${sumInventory(hidesInventory)}`}
                     </Badge>
                   </div>
+                  {hasDepositContract && (
+                    <Button variant="warning" className="fantasy-btn w-100 mb-2"
+                      onClick={() => handleOpenDeposit('hides')}
+                      disabled={!canDeposit || operationsUnavailable || !hidesDepositItems.length}>
+                      Выбрать шкуры и кожу
+                    </Button>
+                  )}
                   <Button 
                     variant="outline-warning" 
                     onClick={handleStoreAllHides}
-                    disabled={storeHidesLoading || (getPlayerResourcesByType.hides.length === 0 && getPlayerResourcesByType.leatherTier.length === 0) || inventoryLoading || Boolean(inventoryError)}
+                    disabled={!canStoreHides}
                     className="fantasy-btn w-100"
                   >
                     {storeHidesLoading ? (
@@ -1245,7 +1384,7 @@ const SettlementStorage = observer(() => {
                   {debugMode && (
                     <div className="mt-2">
                       <small className="text-muted d-block">
-                        Ресурсы: {[...getPlayerResourcesByType.hides, ...getPlayerResourcesByType.leatherTier].map(r => `${safeToString(r.name)}(${r.amount})`).join(', ') || 'нет'}
+                        Ресурсы: {hidesInventory.map(r => `${safeToString(r.name)}(${r.count ?? r.amount})`).join(', ') || 'нет'}
                       </small>
                     </div>
                   )}
@@ -1417,7 +1556,7 @@ const SettlementStorage = observer(() => {
                                   variant="outline-primary" 
                                   size="sm"
                                   onClick={() => handleOpenTakeModal(resource)}
-                                  disabled={!canTakeResources}
+                                  disabled={!canTakeResources || operationsUnavailable}
                                   title={canTakeResources ? "Забрать ресурс" : "Только для офицеров и лидера гильдии"}
                                   className="fantasy-btn"
                                   style={{ minWidth: "100px" }}
@@ -1449,6 +1588,7 @@ const SettlementStorage = observer(() => {
                   variant="outline-secondary" 
                   size="sm"
                   onClick={refreshAllData}
+                  disabled={mutationBusy || storageLoading}
                   className="fantasy-btn mt-2"
                 >
                   <i className="fas fa-sync me-1"></i>
@@ -1460,6 +1600,23 @@ const SettlementStorage = observer(() => {
         </Card.Body>
       </Card>
       
+      {depositCategory && (
+        <SettlementDepositModal
+          key={`${scope}/${depositCategory}`}
+          category={depositCategory}
+          items={depositCategory === 'construction' ? constructionDepositItems : hidesDepositItems}
+          capacity={storageUsage}
+          canDeposit={canDeposit && !storageError}
+          blockedReason={blockedReason || storageError}
+          loading={depositLoading || storageLoading}
+          error={depositError}
+          onClose={() => {
+            if (!pendingOperation.current) setDepositCategory(null);
+          }}
+          onDeposit={handleStoreResource}
+          getResourceName={getResourceName}
+        />
+      )}
       <TakeResourceModal
         show={showTakeModal}
         onClose={() => {
