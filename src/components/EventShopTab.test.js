@@ -2,8 +2,8 @@ import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {act, Simulate} from 'react-dom/test-utils';
 import EventShopTab from './EventShopTab';
-import {eventShopPurchase,getCurrentEventShop} from '../http/eventShopApi';
-jest.mock('../http/eventShopApi',()=>({eventShopPurchase:jest.fn(),getCurrentEventShop:jest.fn()}));
+import {eventShopPurchase,exchangeLegacySnowballs,getCurrentEventShop} from '../http/eventShopApi';
+jest.mock('../http/eventShopApi',()=>({eventShopPurchase:jest.fn(),exchangeLegacySnowballs:jest.fn(),getCurrentEventShop:jest.fn()}));
 jest.mock('./EventShopHistory',()=>({eventType,eventId})=> <div data-testid="event-history" data-event-type={eventType} data-event-id={eventId}>История покупок</div>);
 const products=[
  {id:201,name:'Мешок с наградами Некрополя',price:300,type:'consumable',max_quantity:1000},
@@ -38,6 +38,9 @@ const winter={event_name:'Зимняя лавка Фаргоса',event_type:'wi
  arts:[{id:1,name:'Хранительница морозного фонаря',path:'Images/Profiles/ng/newyear_frost_lantern.png',owned:false},
        {id:2,name:'Дозорный остролиста',path:'Images/Profiles/ng/newyear_holly_watch.png',owned:true}]};
 const bothShops=w=>({...autumn,shops:[autumn,w]});
+const exchangeQuote={event_id:8,revision:17,rate:5,item_id:262,snowballs:303,max_quantity:300,
+  snow_balance:950,available:true,unavailable_reason:null};
+const withExchange=(quote=exchangeQuote)=>({...winter,balance:quote.snow_balance,legacy_snowball_exchange:quote});
 
 test('shows the four products for event currency and no animated product',async()=>{
  await render();
@@ -155,4 +158,95 @@ test('the last purchased winter portrait is unavailable after the verified catal
  expect(button('Приобретено').disabled).toBe(true);
  expect(container.textContent).toContain('Снег: 833');
  expect(container.querySelectorAll('[aria-label="Образы лавки"] .badge')).toHaveLength(2);
+});
+
+test('exchange validates exact multiples, offers the maximum and updates the real winter balance', async()=>{
+  getCurrentEventShop.mockResolvedValue(bothShops(withExchange()));
+  await render();
+  expect(container.textContent).toContain('5 снежков за 1 снег');
+  expect(container.textContent).toContain('в сумке — 303');
+  await act(async()=>Simulate.click(button('Обменять снежки')));
+  const field=document.body.querySelector('#legacy-snowball-quantity');
+  expect(field.value).toBe('5');
+  for (const invalid of ['','1','4','7','305','5.5']) {
+    await act(async()=>Simulate.change(field,{target:{value:invalid}}));
+    expect(button('Подтвердить обмен').disabled).toBe(true);
+  }
+  await act(async()=>Simulate.change(field,{target:{value:'25'}}));
+  expect(document.body.textContent).toContain('5 снега');
+  expect(document.body.textContent).toContain('В сумке останется 278');
+  await act(async()=>Simulate.click(button('Всё доступное')));
+  expect(field.value).toBe('300');
+  expect(document.body.textContent).toContain('60 снега');
+  expect(document.body.textContent).toContain('В сумке останется 3');
+  let finish;
+  exchangeLegacySnowballs.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+  await act(async()=>Simulate.click(button('Подтвердить обмен')));
+  expect(button('Обмен…').disabled).toBe(true);
+  await act(async()=>Simulate.click(button('Обмен…')));
+  expect(exchangeLegacySnowballs).toHaveBeenCalledTimes(1);
+  expect(exchangeLegacySnowballs).toHaveBeenCalledWith({event_id:8,revision:17,rate:5,quantity:300});
+  const updated=withExchange({...exchangeQuote,revision:18,snowballs:3,max_quantity:0,
+    snow_balance:1010,available:false,unavailable_reason:'Для обмена нужно хотя бы 5 снежков.'});
+  await act(async()=>finish({status:200,message:'Снег +60',data:bothShops(updated)}));
+  expect(container.textContent).toContain('Снег: 1010');
+  expect(container.textContent).toContain('в сумке — 3');
+  expect(container.textContent).toContain('Снег +60');
+  expect(button('Обменять снежки').disabled).toBe(true);
+  await switchSeason('🍂 Осенняя лавка');
+  expect(container.textContent).not.toContain('Обмен старых снежков');
+  expect(container.textContent).toContain('Осколки Некрополя: 12000');
+});
+
+test('a lost exchange reply keeps the exact previously submitted confirmation for retry',async()=>{
+  getCurrentEventShop.mockResolvedValue(bothShops(withExchange()));
+  const updated=withExchange({...exchangeQuote,revision:18,snowballs:293,max_quantity:290,snow_balance:952});
+  exchangeLegacySnowballs.mockRejectedValueOnce(new Error('Ошибка сети'))
+    .mockResolvedValueOnce({status:200,message:'Снег +2',data:bothShops(updated)});
+  await render();
+  await act(async()=>Simulate.click(button('Обменять снежки')));
+  const field=document.body.querySelector('#legacy-snowball-quantity');
+  await act(async()=>Simulate.change(field,{target:{value:'10'}}));
+  await act(async()=>Simulate.click(button('Подтвердить обмен')));
+  expect(field.disabled).toBe(true);
+  expect(button('Всё доступное').disabled).toBe(true);
+  expect(field.value).toBe('10');
+  await act(async()=>Simulate.click(button('Повторить подтверждение')));
+  expect(exchangeLegacySnowballs.mock.calls[0]).toEqual(exchangeLegacySnowballs.mock.calls[1]);
+  expect(exchangeLegacySnowballs.mock.calls[1][0]).toEqual({event_id:8,revision:17,rate:5,quantity:10});
+  expect(container.textContent).toContain('Снег: 952');
+});
+
+test('a stale rate or revision requires explicit confirmation of the newly fetched terms',async()=>{
+  const changed={...exchangeQuote,revision:18,rate:6,snowballs:299,max_quantity:294,snow_balance:951};
+  getCurrentEventShop.mockResolvedValueOnce(bothShops(withExchange()))
+    .mockResolvedValueOnce(bothShops(withExchange(changed)));
+  exchangeLegacySnowballs.mockRejectedValueOnce({response:{status:409,data:{detail:'Курс обмена изменился.'}}})
+    .mockResolvedValueOnce({status:200,message:'Снег +1',data:bothShops(withExchange({...changed,
+      revision:19,snowballs:293,max_quantity:288,snow_balance:952}))});
+  await render();await act(async()=>Simulate.click(button('Обменять снежки')));
+  const field=document.body.querySelector('#legacy-snowball-quantity');
+  await act(async()=>Simulate.change(field,{target:{value:'10'}}));
+  await act(async()=>Simulate.click(button('Подтвердить обмен')));
+  expect(exchangeLegacySnowballs).toHaveBeenCalledTimes(1);
+  expect(field.value).toBe('6');
+  expect(document.body.textContent).toContain('6 снежков за 1 снег');
+  expect(document.body.textContent).toContain('Курс обмена изменился');
+  expect(field.disabled).toBe(false);
+  await act(async()=>Simulate.click(button('Подтвердить обмен')));
+  expect(exchangeLegacySnowballs).toHaveBeenLastCalledWith({event_id:8,revision:18,rate:6,quantity:6});
+});
+
+test.each([
+  [3,'Для обмена нужно хотя бы 5 снежков.'],
+  [303,'Предмет в избранном.'],
+  [303,'Обмен снежков доступен в Фаргосе.'],
+  [303,'Обмен в этом сезоне завершён.'],
+])('the server can disable exchange and show the reason (%s items)',async(count,reason)=>{
+  getCurrentEventShop.mockResolvedValue(bothShops(withExchange({...exchangeQuote,snowballs:count,
+    max_quantity:count-count%5,available:false,unavailable_reason:reason})));
+  await render();
+  expect(container.textContent).toContain(reason);
+  expect(button('Обменять снежки').disabled).toBe(true);
+  expect(exchangeLegacySnowballs).not.toHaveBeenCalled();
 });

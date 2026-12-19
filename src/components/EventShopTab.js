@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Alert, Badge, Button, Card, Col, Form, Modal, Row, Spinner, Tab, Tabs} from 'react-bootstrap';
-import {eventShopPurchase, getCurrentEventShop} from '../http/eventShopApi';
+import {eventShopPurchase, exchangeLegacySnowballs, getCurrentEventShop} from '../http/eventShopApi';
 import EventShopHistory from './EventShopHistory';
 import ItemFilters from './ItemFilters';
 import {emptyBrowse, productFields, productSorts} from '../utils/itemBrowseFields';
@@ -34,6 +34,8 @@ const productAvailable = product => !product.purchased && product.available !== 
   Number.isFinite(product.price) && product.price >= 0;
 const priceUnit = shop => shop?.currency?.price_unit ||
   (shop?.event_type === 'winter' ? 'снега' : shop?.event_type === 'autumn' ? 'осколков Некрополя' : shop?.currency?.name || 'валюты события');
+const validExchangeQuantity = (quantity, quote) => Boolean(quote?.available &&
+  Number.isSafeInteger(quantity) && quantity > 0 && quantity % quote.rate === 0 && quantity <= quote.max_quantity);
 
 function artworkPath(path) {
   if (typeof path !== 'string' || path.includes('..')) return '';
@@ -64,7 +66,11 @@ export default function EventShopTab() {
   const [busy, setBusy] = useState(false);
   const [receiptKey, setReceiptKey] = useState(0);
   const [id, setId] = useState('');
-  const purchaseInFlight = useRef(false);
+  const [exchangeQuote, setExchangeQuote] = useState(null);
+  const [exchangeAmount, setExchangeAmount] = useState('');
+  const [exchangeAttempted, setExchangeAttempted] = useState(false);
+  const [exchangeError, setExchangeError] = useState('');
+  const mutationInFlight = useRef(false);
   const mounted = useRef(false);
   const shop = shops?.find(catalogue => catalogue.event_type === activeShop);
   const selectedShop = selected && shops?.find(catalogue => catalogue.event_type === selected.shopType);
@@ -84,13 +90,13 @@ export default function EventShopTab() {
   }, []);
 
   const switchShop = eventType => {
-    if (busy || purchaseInFlight.current || eventType === activeShop) return;
-    setActiveShop(eventType); setBrowse(emptyBrowse()); setSelected(null);
+    if (busy || mutationInFlight.current || eventType === activeShop) return;
+    setActiveShop(eventType); setBrowse(emptyBrowse()); setSelected(null); setExchangeQuote(null);
     setError(''); setSuccess('');
   };
 
   const choose = product => {
-    if (!shopAvailable(shop) || !productAvailable(product) || shop.balance < product.price || busy) return;
+    if (!shopAvailable(shop) || !productAvailable(product) || shop.balance < product.price || busy || exchangeQuote) return;
     setSelected({...product, shopType: shop.event_type}); setQuantity(1); setDescription(''); setContacts('');
     setError(''); setId(requestId());
   };
@@ -100,8 +106,8 @@ export default function EventShopTab() {
   const canConfirm = Boolean(selected && shopAvailable(selectedShop) && productAvailable(selected) &&
     validQuantity && total <= selectedShop.balance && (!custom || description.trim()));
   const confirm = async () => {
-    if (busy || purchaseInFlight.current || !canConfirm) return;
-    purchaseInFlight.current = true;
+    if (busy || mutationInFlight.current || !canConfirm) return;
+    mutationInFlight.current = true;
     setBusy(true); setError('');
     try {
       const result = await eventShopPurchase(selected.id, selected.type, quantity, {
@@ -131,7 +137,69 @@ export default function EventShopTab() {
         }
       }
     } catch (err) {if (mounted.current) setError(err.message || 'Не удалось завершить покупку');}
-    finally {purchaseInFlight.current = false; if (mounted.current) setBusy(false);}
+    finally {mutationInFlight.current = false; if (mounted.current) setBusy(false);}
+  };
+
+  const exchange = shop?.event_type === 'winter' ? shop.legacy_snowball_exchange : null;
+  const exchangeQuantity = Number(exchangeAmount);
+  const canExchange = validExchangeQuantity(exchangeQuantity, exchangeQuote);
+  const openExchange = () => {
+    if (!exchange?.available || busy || mutationInFlight.current || selected) return;
+    setExchangeQuote({...exchange});
+    setExchangeAmount(String(exchange.rate));
+    setExchangeAttempted(false);
+    setExchangeError('');
+    setSuccess(''); setError('');
+  };
+  const confirmExchange = async () => {
+    if (busy || mutationInFlight.current || !canExchange) return;
+    const confirmation = {
+      event_id: exchangeQuote.event_id,
+      revision: exchangeQuote.revision,
+      rate: exchangeQuote.rate,
+      quantity: exchangeQuantity,
+    };
+    mutationInFlight.current = true;
+    setBusy(true); setExchangeAttempted(true); setExchangeError('');
+    try {
+      const result = await exchangeLegacySnowballs(confirmation);
+      if (!mounted.current) return;
+      if (!Array.isArray(result.data?.shops)) throw new Error('Не удалось обновить лавку.');
+      setShops(normalizeShops(result.data));
+      setSuccess(result.message);
+      setExchangeQuote(null); setExchangeAttempted(false);
+    } catch (err) {
+      if (!mounted.current) return;
+      const status = err.response?.status;
+      const detail = typeof err.response?.data?.detail === 'string'
+        ? err.response.data.detail : 'Условия обмена изменились.';
+      if ([400, 409, 422].includes(status)) {
+        try {
+          const updated = normalizeShops(await getCurrentEventShop());
+          if (!mounted.current) return;
+          setShops(updated);
+          const quote = updated.find(catalogue => catalogue.event_type === 'winter')?.legacy_snowball_exchange;
+          if (quote?.available) {
+            setExchangeQuote({...quote});
+            setExchangeAmount(String(validExchangeQuantity(confirmation.quantity, quote) ? confirmation.quantity : quote.rate));
+            setExchangeAttempted(false);
+            setExchangeError(detail + ' Проверьте условия и подтвердите обмен ещё раз.');
+          } else {
+            setExchangeQuote(null);
+            setError(quote?.unavailable_reason || detail);
+          }
+        } catch {
+          if (mounted.current) setExchangeError(detail + ' Не удалось обновить условия. Повторите подтверждение.');
+        }
+      } else {
+        // A lost response may follow a committed exchange. Keep the exact
+        // confirmation until its existing receipt has been returned.
+        setExchangeError('Не удалось получить результат обмена. Повторите прежнее подтверждение.');
+      }
+    } finally {
+      mutationInFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
   };
 
   const products = shop?.products || [];
@@ -156,11 +224,18 @@ export default function EventShopTab() {
     </div>}
     <h2 className="fantasy-text-dark">{shop?.event_name || 'Магазин события'}</h2>
     {error && <Alert variant="danger" role="alert">{error}</Alert>}
-    {success && <Alert variant="success" role="status" dismissible onClose={() => setSuccess('')}>{success}</Alert>}
+    {success && <Alert variant="success" role="status" style={{whiteSpace: 'pre-line'}} dismissible onClose={() => setSuccess('')}>{success}</Alert>}
     {!shops && !error && <Spinner animation="border" role="status"><span className="visually-hidden">Загрузка магазина</span></Spinner>}
     {shop && <>
       {shop.balance != null && <Badge bg="secondary" className="my-3 p-2">{shop.currency.emoji} {shop.currency.name}: {shop.balance}</Badge>}
       {!available && <Alert variant="info">{unavailableMessage}</Alert>}
+      {exchange && <Card className="fantasy-card mb-3"><Card.Body>
+        <h3 className="h5 fantasy-text-dark">❄ Обмен старых снежков</h3>
+        <p>Старые снежки (предмет «Снежок») в сумке — {exchange.snowballs}.</p>
+        <p>Курс обмена — <strong>{exchange.rate} снежков за 1 снег</strong>.</p>
+        {!exchange.available && <p className="small">{exchange.unavailable_reason}</p>}
+        <Button type="button" disabled={busy || !exchange.available} onClick={openExchange}>Обменять снежки</Button>
+      </Card.Body></Card>}
       <Tabs key={shop.event_type} defaultActiveKey="shop" mountOnEnter unmountOnExit>
         <Tab eventKey="shop" title="Товары">
           {products.length > 0 && showFilters && <ItemFilters initialValue={browse} label="Фильтры магазина события" fields={productFields} categories={[]}
@@ -220,6 +295,36 @@ export default function EventShopTab() {
       <Modal.Footer><Button variant="secondary" disabled={busy} onClick={() => setSelected(null)}>Отмена</Button>
         <Button onClick={confirm} disabled={busy || !canConfirm}>
           {busy ? 'Покупка…' : 'Подтвердить покупку'}
+        </Button>
+      </Modal.Footer>
+    </Modal>
+    <Modal show={!!exchangeQuote} onHide={() => !busy && setExchangeQuote(null)} centered
+      backdrop={busy ? 'static' : true} keyboard={!busy}>
+      <Modal.Header closeButton={!busy}><Modal.Title>Обмен старых снежков</Modal.Title></Modal.Header>
+      {exchangeQuote && <Modal.Body>
+        <p>Ваши снежки — {exchangeQuote.snowballs}. Курс — {exchangeQuote.rate} снежков за 1 снег.</p>
+        <Form.Group className="mb-3" controlId="legacy-snowball-quantity">
+          <Form.Label>Сколько снежков обменять</Form.Label>
+          <div className="d-flex flex-wrap gap-2">
+            <Form.Control className="flex-grow-1 w-auto" type="number" min={exchangeQuote.rate}
+              max={exchangeQuote.max_quantity} step={exchangeQuote.rate} value={exchangeAmount}
+              disabled={busy || exchangeAttempted} onChange={event => setExchangeAmount(event.target.value)} />
+            <Button type="button" variant="outline-secondary" disabled={busy || exchangeAttempted}
+              onClick={() => setExchangeAmount(String(exchangeQuote.max_quantity))}>Всё доступное</Button>
+          </div>
+          <Form.Text>Выберите количество, кратное {exchangeQuote.rate}.</Form.Text>
+        </Form.Group>
+        {canExchange && <div>
+          <p>❄ Вы получите <strong>{exchangeQuantity / exchangeQuote.rate} снега</strong>.</p>
+          <p>В сумке останется {exchangeQuote.snowballs - exchangeQuantity} снежков.
+            Ваш снег после обмена — {exchangeQuote.snow_balance + exchangeQuantity / exchangeQuote.rate}.</p>
+        </div>}
+        {exchangeError && <Alert variant="danger" role="alert" className="mb-0">{exchangeError}</Alert>}
+      </Modal.Body>}
+      <Modal.Footer>
+        <Button variant="secondary" disabled={busy} onClick={() => setExchangeQuote(null)}>Отмена</Button>
+        <Button disabled={busy || !canExchange} onClick={confirmExchange}>
+          {busy ? 'Обмен…' : exchangeAttempted ? 'Повторить подтверждение' : 'Подтвердить обмен'}
         </Button>
       </Modal.Footer>
     </Modal>

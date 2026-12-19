@@ -1,5 +1,5 @@
 import apiClient from './apiClient';
-import {eventShopPurchase, getCurrentEventShop, getEventShopHistory} from './eventShopApi';
+import {eventShopPurchase, exchangeLegacySnowballs, getCurrentEventShop, getEventShopHistory} from './eventShopApi';
 
 jest.mock('./apiClient', () => ({get: jest.fn(), post: jest.fn()}));
 
@@ -24,4 +24,10 @@ test('catalogue and filtered history use the existing endpoints', async () => {
   expect(apiClient.get).toHaveBeenLastCalledWith('/event-shop/current');
   await getEventShopHistory({event_type: 'winter', event_id: 8});
   expect(apiClient.get).toHaveBeenLastCalledWith('/event-shop/history', {params: {event_type: 'winter', event_id: 8}});
+});
+
+test('exchange submits the exact confirmed season, revision, rate and amount', async () => {
+  const confirmation = {event_id: 8, revision: 17, rate: 5, quantity: 300};
+  await exchangeLegacySnowballs(confirmation);
+  expect(apiClient.post).toHaveBeenCalledWith('/event-shop/winter/exchange-snowballs', confirmation);
 });

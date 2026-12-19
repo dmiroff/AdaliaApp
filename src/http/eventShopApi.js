@@ -53,6 +53,11 @@ export const getCurrentEventShop = async () => {
   return response.data;
 };
 
+export const exchangeLegacySnowballs = async (confirmation) => {
+  const response = await apiClient.post('/event-shop/winter/exchange-snowballs', confirmation);
+  return response.data;
+};
+
 export const getEventShopHistory = async (filters = {}) => {
   try {
     const response = await apiClient.get(`/event-shop/history`, {params: filters});
