@@ -28,7 +28,7 @@ def main():
 
     descriptions = {}
     for name in names:
-        title, _, body = description(name).partition('\n')
+        title, _, body = description(name, shared_guide=True).partition('\n')
         if title != name or not body.strip():
             parser.error(f'The description of {name} must have a matching title and body.')
         descriptions[name] = body

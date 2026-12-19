@@ -146,7 +146,7 @@ test('the public tree switches from a starting class to T2 and follows its T3 pa
 });
 
 
-test('the Rogue card shows the miss and damage changes for both saves', async () => {
+test('the Rogue card shows the dash attack and miss changes for both saves', async () => {
   await mount('/help#дерево-классов');
   const t3 = [...container.querySelectorAll('.class-guide__tiers button')].find(button => button.textContent === 'Т3');
   act(() => t3.click());
@@ -154,6 +154,16 @@ test('the Rogue card shows the miss and damage changes for both saves', async ()
   const rogue = [...container.querySelectorAll('.class-guide__card')]
     .find(card => card.querySelector('strong').textContent === 'Ловкач');
   const inCombat = rogue.querySelector('.class-guide__details p').textContent;
+  expect(inCombat).toContain('«Удар на выходе»');
+  expect(inCombat).toContain('+3 к броску атаки и +75% основного оружейного урона');
+  expect(inCombat).toContain('Бонус расходуется даже при промахе');
+  expect(inCombat).toContain('Повторный рывок подготавливает бонус заново, без накопления');
+  expect(inCombat).toContain('«Проворный манёвр»');
+  expect(inCombat).toContain('суммарно не менее 3 клеток за свой ход');
+  expect(inCombat).toContain('30% шанс уклониться');
+  expect(inCombat).toContain('Обычный промах его сохраняет');
+  expect(inCombat).toContain('Проверка уклонения расходует заряд при любом результате');
+  expect(inCombat).toContain('Успешное уклонение может запустить «Ловкий ответ»');
   expect(inCombat).toContain('30% дополнительного шанса промаха оружием');
   expect(inCombat).toContain('снижает основной физический урон на 20%');
   expect(inCombat).toContain('шанс промаха 15%, снижение урона 10%');
@@ -175,6 +185,22 @@ test('public T3 cards expose their full mirror descriptions on demand', async ()
   const text = description.querySelector('.class-guide__description-text').textContent;
   expect(text).toBe(t3Descriptions['Ловкач']);
   expect(text).toContain('30% дополнительного шанса промаха');
+  expect(text).toContain('Удар на выходе');
+  expect(text).toContain('+3 к броску атаки и +75% основного оружейного урона');
+  expect(text).toContain('Бонус расходуется даже при промахе');
+  expect(text).toContain('Проворный манёвр');
+  expect(text).toContain('не менее 3 клеток');
+  expect(text).toContain('30% шанс');
+  expect(text).toContain('при любом результате');
+  expect(text).toContain('Обычный промах сохраняет её');
+  expect(text).toContain('атаки по площади, периодический урон, урон окружения');
+  expect(text).toContain('Уклонение запускает «Ловкий ответ» по обычным правилам');
+  expect(text).toContain('Два бесплатных обычных перемещения');
+  expect(text).toContain('5% за каждую клетку расстояния');
+  expect(text).toContain('на 1 ОД меньше, минимум 1 ОД');
+  expect(text).not.toContain('Два рывка за личный ход');
+  expect(decodeURIComponent(card.querySelector('[aria-label="Открыть полную карточку «Ловкач»"]').getAttribute('href')))
+    .toBe('/help-images/classes/t3-cards/Ловкач.webp');
   expect(text).toContain('Приёмы');
   expect(text).toContain('Таланты');
 
