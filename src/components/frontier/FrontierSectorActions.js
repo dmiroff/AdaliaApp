@@ -81,6 +81,8 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
   const action=moves.includes(draftAction)?draftAction:moves[0];
   const blocked=disabled||data.syncing;
   const owner=sector?(sector.owner===null?'Дикие Земли':guildName(sector.owner)):'Разведданных нет';
+  const canForm=!!moves.length&&(!data.armies.length||requestedAction?.action==='reinforce'&&
+    Object.values(data.home_units||{}).some(count=>count>0));
 
   const submitMarch=()=>{
     if(!currentArmy||!action)return;
@@ -104,11 +106,8 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
       {data.syncing&&<p className="frontier-sector-hint">Идёт автобой. Приказы снова станут доступны после расчёта.</p>}
       {scouts.length>=3&&!scoutOnWay&&<p className="frontier-sector-hint">Все три разведчика в пути.</p>}
       {reason&&<p className="frontier-sector-hint">{reason}</p>}
-      {!!moves.length&&!armies.length&&<>
-        {data.armies.length>0&&<p className="frontier-sector-hint">Свободных отрядов нет.</p>}
-        {(!data.armies.length||requestedAction?.action==='reinforce'&&Object.values(data.home_units||{}).some(count=>count>0))&&
-          <Button variant="outline-secondary" disabled={blocked} className="frontier-sector-wide" onClick={onFormArmy}>Сформировать отряд</Button>}
-      </>}
+      {!!moves.length&&!armies.length&&data.armies.length>0&&
+        <p className="frontier-sector-hint">Свободных отрядов нет.</p>}
       {choosing&&!!moves.length&&!!armies.length&&<form className="frontier-sector-march" onSubmit={event=>{
         event.preventDefault();
         if(!blocked)submitMarch();
@@ -124,6 +123,9 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
         </Form.Select>
         <Button type="submit" disabled={blocked||!currentArmy}>Подготовить приказ</Button>
       </form>}
+      {canForm&&<Button variant="outline-secondary" disabled={blocked} className="frontier-sector-wide" onClick={onFormArmy}>
+        Сформировать отряд
+      </Button>}
     </>}
     {!hasBase&&data.can_manage&&<p className="frontier-sector-hint">Для приказов нужно место поселения.</p>}
     {routes.map(route=>{

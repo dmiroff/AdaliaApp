@@ -3,6 +3,7 @@
 .frontier-select-field{flex:1;min-width:160px;max-width:350px}.frontier-select-field label{margin-bottom:0}@media(max-width:600px){.frontier-select-field{max-width:none}}
 
 .frontier-army-heading { scroll-margin-top: 5rem; }
+.frontier-formation { scroll-margin-top: 5rem; }
 .frontier-army-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));

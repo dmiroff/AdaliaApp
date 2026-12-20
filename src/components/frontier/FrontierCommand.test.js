@@ -226,6 +226,19 @@ test('a garrison reserve can be formed directly from a warning when all field ar
  expect(api.post).not.toHaveBeenCalled();
 });
 
+test('a warning also offers a new reserve when a stationary army is already available',async()=>{
+ api.get.mockResolvedValue({data:{...fixture,bases:[{guild_id:0,entries:['Л050']}],
+  armies:[{id:'a1',name:'Дозор',at:'Л049',status:'idle',units:{39:10}}],
+  incoming_attacks:[{id:'raid',action:'raid_base',sector:'Л050',defender_guild_id:0,attacker_guild_id:null,attack_at:fixture.clock+600,troops:20}]}});
+ await render();await click('Усилить гарнизон');
+ expect(button('Подготовить приказ')).toBeTruthy();
+ expect(button('Сформировать отряд')).toBeTruthy();
+ await click('Сформировать отряд');
+ expect(container.querySelector('.frontier-formation').open).toBe(true);
+ expect(document.activeElement).toBe(container.querySelector('.frontier-formation summary'));
+ expect(api.post).not.toHaveBeenCalled();
+});
+
 test('a guild siege allows reinforcement to an unscouted friendly castle instead of giving manual battle instructions',async()=>{
  const ready={...fixture,bases:[{guild_id:0,entries:['Л049']}],
   armies:[{id:'a1',name:'Резерв',at:'base:0',status:'idle',units:{39:10}}],

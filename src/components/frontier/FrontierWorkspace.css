@@ -536,16 +536,11 @@
     scroll-margin-top: 4.5rem;
   }
   .frontier-tactical-map .frontier-sector-panel {
-    position: fixed;
-    z-index: 1031;
-    right: max(.45rem, env(safe-area-inset-right));
-    left: max(.45rem, env(safe-area-inset-left));
-    bottom: max(.45rem, env(safe-area-inset-bottom));
-    margin-bottom: 0;
-    box-shadow: 0 .5rem 1.5rem #182b36aa;
+    position: static;
+    z-index: auto;
+    scroll-margin-top: 4.5rem;
   }
-  body.has-mobile-bottom-nav .frontier-tactical-map .frontier-sector-panel { bottom: calc(5.2rem + env(safe-area-inset-bottom)); }
-  .frontier-tactical-map .frontier-sector-body { max-height: min(44dvh, 24rem); }
+  .frontier-tactical-map .frontier-sector-body { max-height: none; overflow: visible; scrollbar-gutter: auto; }
   .frontier-operations { max-height: 24rem; overflow: auto; }
 }
 @media (max-width: 640px) {

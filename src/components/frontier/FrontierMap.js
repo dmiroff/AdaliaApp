@@ -112,15 +112,12 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     handledSectorFocus.current=focusSector;
     setOperationKey('');
     updateView(boundsFor([coords],overview));
-    viewport.current?.scrollIntoView?.({block:'nearest'});
+    if(!window.matchMedia?.('(max-width: 850px)').matches)viewport.current?.scrollIntoView?.({block:'nearest'});
   },[grid,focusSector,positions,overview,updateView]);
   useEffect(()=>{
-    const map=viewport.current;
-    if(panelOpen&&window.matchMedia?.('(max-width: 850px)').matches
-      &&map?.getBoundingClientRect().top>window.innerHeight/4){
-      map.scrollIntoView({block:'start'});
-    }
-  },[panelOpen]);
+    if(panelOpen&&window.matchMedia?.('(max-width: 850px)').matches)
+      viewport.current?.parentElement?.querySelector('.frontier-sector-panel')?.scrollIntoView?.({block:'start'});
+  },[grid,panelOpen,activeSector,operationKey,focusSector]);
   useEffect(()=>{
     let live=true;
     fetch(`${process.env.PUBLIC_URL || ''}/maps/westlands-grid.json`).then(r=>{if(!r.ok)throw new Error('Не удалось загрузить сетку карты.');return r.json();})
