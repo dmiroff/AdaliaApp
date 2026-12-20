@@ -148,6 +148,103 @@ test('a rejected march explains the closed route inside the confirmation and pre
  expect(container.querySelector('[aria-label="Действия с сектором"] h3').textContent).toBe('Л051');
 });
 test('ordinary member cannot form troops, spend treasury or offer wars',async()=>{api.get.mockResolvedValue({data:{...fixture,can_manage:false,leader:false}});await render();await click('Армии');expect(button('Выделить бойцов и припасы')).toBeUndefined();await click('Войны и договоры');expect(button('Объявить войну')).toBeUndefined();expect(button('Предложить договор')).toBeUndefined();});
+
+test('incoming attacks show Moscow time, known troops and an actionable unscouted settlement entrance',async()=>{
+ const attackAt=Date.parse('2026-12-20T08:30:00Z')/1000;
+ const ready={...fixture,clock:attackAt-1800,bases:[{guild_id:0,entries:['Л050']}],
+  armies:[{id:'a1',name:'Резерв',at:'base:0',status:'idle',units:{39:10}}],
+  incoming_attacks:[
+   {id:'siege',action:'siege',label:'Твердыня',sector:'Л051',defender_guild_id:0,attacker_guild_id:null,attack_at:attackAt+3600,troops:null},
+   {id:'raid',action:'raid_base',label:'Поселение',sector:'Л050',defender_guild_id:0,attacker_guild_id:1,attack_at:attackAt,troops:37}
+  ]};
+ api.get.mockResolvedValue({data:ready});
+ await render();
+ const incoming=container.querySelector('[aria-label="Входящие нападения"]');
+ const [raid,siege]=incoming.querySelectorAll('li');
+ expect(raid.textContent).toContain('Набег на поселение');
+ expect(raid.textContent).toContain('Поселение (Л050)');
+ expect(raid.textContent).toContain('Нападающие: Соседи');
+ expect(raid.textContent).toContain('Бойцов: 37');
+ expect(raid.querySelector('time').textContent).toContain('11:30:00 МСК');
+ expect(raid.querySelector('time').dateTime).toBe('2026-12-20T08:30:00.000Z');
+ expect(siege.textContent).toContain('Осада замка');
+ expect(siege.textContent).toContain('Местные войска');
+ expect(siege.textContent).toContain('Численность неизвестна');
+ expect(siege.textContent).toContain('войдите в Обитель замка');
+ expect([...siege.querySelectorAll('button')].map(b=>b.textContent)).toEqual(['К сектору']);
+ await click('Усилить гарнизон');
+ const panel=container.querySelector('[aria-label="Действия с сектором"]');
+ expect(panel.querySelector('h3').textContent).toBe('Л050');
+ expect(panel.textContent).toContain('Разведданных нет');
+ expect(panel.textContent).not.toContain('Местный склад');
+ expect(panel.textContent).not.toContain('Сведения о секторе');
+ const [army,action]=panel.querySelectorAll('select');
+ expect(army.value).toBe('a1');
+ expect([...action.options].map(option=>option.value)).toEqual(['reinforce']);
+ await click('Подготовить приказ');
+ expect(api.post).not.toHaveBeenCalled();
+ await click('Подтвердить приказ');
+ expect(api.post).toHaveBeenCalledWith('/frontier-strategy/order',expect.objectContaining({
+  kind:'move',args:{army:'a1',sector:'Л050',action:'reinforce'}
+ }));
+});
+
+test('an active alliance permits reinforcement at an unscouted allied entrance, while expired alliances and ordinary members do not',async()=>{
+ const ready={...fixture,bases:[{guild_id:0,entries:['Л049']},{guild_id:1,entries:['Л050']}],
+  armies:[{id:'a1',name:'Дозор',at:'Л049',status:'idle',units:{39:10}}],
+  treaties:[{kind:'alliance',guilds:[0,1],status:'active',expires:fixture.clock+600}]};
+ api.get.mockResolvedValue({data:ready});
+ await render();await click('Выбрать Л050');await click('Отправить отряд');
+ let panel=container.querySelector('[aria-label="Действия с сектором"]');
+ expect([...panel.querySelectorAll('select')[1].options].map(option=>option.value)).toEqual(['reinforce']);
+
+ api.get.mockResolvedValue({data:{...ready,treaties:[{...ready.treaties[0],expires:fixture.clock}]}});
+ await click('Обновить');
+ expect(button('Отправить отряд').disabled).toBe(true);
+ expect(panel.textContent).toContain('Сначала разведайте сектор');
+
+ const attack={id:'raid',action:'raid_base',sector:'Л049',defender_guild_id:0,attacker_guild_id:null,attack_at:fixture.clock+600,troops:null};
+ api.get.mockResolvedValue({data:{...ready,can_manage:false,leader:false,incoming_attacks:[attack]}});
+ await click('Обновить');
+ expect(button('Усилить гарнизон')).toBeUndefined();
+ expect(button('К сектору')).toBeTruthy();
+ await click('К сектору');
+ panel=container.querySelector('[aria-label="Действия с сектором"]');
+ expect(panel.querySelector('h3').textContent).toBe('Л049');
+ expect(button('Отправить отряд')).toBeUndefined();
+ expect(api.post).not.toHaveBeenCalled();
+});
+
+test('a garrison reserve can be formed directly from a warning when all field armies are busy',async()=>{
+ api.get.mockResolvedValue({data:{...fixture,bases:[{guild_id:0,entries:['Л050']}],
+  armies:[{id:'a1',name:'Дозор',at:'Л049',status:'march',units:{39:10}}],
+  incoming_attacks:[{id:'raid',action:'raid_base',sector:'Л050',defender_guild_id:0,attacker_guild_id:null,attack_at:fixture.clock+600,troops:20}]}});
+ await render();await click('Усилить гарнизон');
+ expect(container.textContent).toContain('Свободных отрядов нет.');
+ await click('Сформировать отряд');
+ expect(button('Выделить бойцов и припасы')).toBeTruthy();
+ expect(api.post).not.toHaveBeenCalled();
+});
+
+test('a guild siege allows reinforcement to an unscouted friendly castle instead of giving manual battle instructions',async()=>{
+ const ready={...fixture,bases:[{guild_id:0,entries:['Л049']}],
+  armies:[{id:'a1',name:'Резерв',at:'base:0',status:'idle',units:{39:10}}],
+  incoming_attacks:[{id:'siege',action:'siege',label:'Твердыня',sector:'Л050',defender_guild_id:0,
+   attacker_guild_id:1,attack_at:fixture.clock+600,troops:30}]};
+ api.get.mockResolvedValue({data:ready});
+ await render();
+ const incoming=container.querySelector('[aria-label="Входящие нападения"]');
+ expect(incoming.textContent).toContain('Межгильдейская осада рассчитывается как автобой.');
+ expect(incoming.textContent).not.toContain('войдите в Обитель замка');
+ await click('Усилить гарнизон');
+ const panel=container.querySelector('[aria-label="Действия с сектором"]');
+ expect(panel.querySelector('h3').textContent).toBe('Л050');
+ expect(panel.querySelector('select:last-of-type').value).toBe('reinforce');
+ await click('Подготовить приказ');await click('Подтвердить приказ');
+ expect(api.post).toHaveBeenCalledWith('/frontier-strategy/order',expect.objectContaining({
+  kind:'move',args:{army:'a1',sector:'Л050',action:'reinforce'}
+ }));
+});
 test('negotiated peace displays every concession and requires an explicit acceptance',async()=>{api.get.mockResolvedValue({data:{...fixture,peace_offers:[{id:'p1',status:'proposed',terms:[{name:'Л050',mandatory:true,owner:0},{name:'П020',owner:1}],accepted:[1],required:[0,1],expires:1794100000,participants:[0,1]}]}});await render();await click('Войны и договоры');expect(container.textContent).toContain('Цель войны: Л050');expect(container.textContent).toContain('П020');await click('Принять условия');expect(api.post).not.toHaveBeenCalled();await click('Подтвердить приказ');expect(api.post).toHaveBeenCalledWith('/frontier-strategy/order',expect.objectContaining({kind:'accept_peace',args:{offer:'p1'}}));});
 
 test('mirror admin acceptance requires confirmation and shows confirmed rollback',async()=>{api.get.mockImplementation(path=>Promise.resolve({data:path==='/player'?{is_admin:true}:fixture}));api.post.mockResolvedValue({data:{status:'passed',rolled_back:true,actor_unchanged:true,steps:['PASS: откат подтверждён']}});await render();await click('Проверить систему с откатом');expect(api.post).not.toHaveBeenCalled();await click('Запустить проверку');expect(api.post).toHaveBeenCalledWith('/frontier-strategy/self-test',{}, {timeout:120000});expect(container.textContent).toContain('Проверка пройдена. Откат подтверждён.');});

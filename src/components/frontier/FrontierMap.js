@@ -46,7 +46,7 @@ const routeHitPath=points=>points.slice(1).map(([x,y],index)=>{
 }).join(' ');
 export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onStrategyChange=null,
   activeSector='',polygon=false,onPolygonColour=null,renderSector=null,onArmy=null,activeArmy='',
-  tactical=false,focusArmy='',battle=null,onReport=null,unitNames,
+  tactical=false,focusArmy='',focusSector=null,battle=null,onReport=null,unitNames,
   armyAction='Открыть в «Армиях»',canOpenArmy=null}) {
   const sectorPickerId=useId();
   const [loadedStrategy,setLoadedStrategy]=useState(null);
@@ -63,6 +63,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
   const [operationKey,setOperationKey]=useState(''),[sectorQuery,setSectorQuery]=useState('');
   const svg=useRef(null),viewport=useRef(null),pointers=useRef(new Map()),gesture=useRef(null),viewRef=useRef(null);
   const initialArmy=useRef(focusArmy),sectorSearch=useRef(null);
+  const handledSectorFocus=useRef(null);
   const canSelect=!!onSector&&!state?.can_place;
   const showOperations=tactical&&!!strategy&&!state?.can_place;
   const operations=useMemo(()=>showOperations?mapOperations(strategy):[],[showOperations,strategy]);
@@ -104,6 +105,15 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
       initialArmy.current='';
     }
   },[grid,operations,inspectOperation]);
+  useEffect(()=>{
+    if(!grid||!focusSector||handledSectorFocus.current===focusSector)return;
+    const coords=positions.get(focusSector.sector);
+    if(!coords)return;
+    handledSectorFocus.current=focusSector;
+    setOperationKey('');
+    updateView(boundsFor([coords],overview));
+    viewport.current?.scrollIntoView?.({block:'nearest'});
+  },[grid,focusSector,positions,overview,updateView]);
   useEffect(()=>{
     const map=viewport.current;
     if(panelOpen&&window.matchMedia?.('(max-width: 850px)').matches

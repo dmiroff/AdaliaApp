@@ -193,6 +193,24 @@ test('the tactical map explains its sites and can refocus the selected sector af
  expect(onSector).toHaveBeenCalledTimes(1);
 });
 
+test('an incoming attack opens and focuses the requested sector without sending a map command',async()=>{
+ const id=grid.sectors[5].id;
+ const strategy={sectors:[]};
+ const onSector=jest.fn(),focus={sector:id,action:'reinforce'};
+ await act(async()=>root.render(<FrontierMap tactical polygon strategy={strategy}
+  activeSector={id} onSector={onSector} focusSector={focus}/>));
+ const svg=container.querySelector('svg');
+ const focused=svg.getAttribute('viewBox');
+ expect(focused).not.toBe(`0 0 ${grid.width} ${grid.height}`);
+ await click('Вся область');
+ expect(svg.getAttribute('viewBox')).toBe(`0 0 ${grid.width} ${grid.height}`);
+ await act(async()=>root.render(<FrontierMap tactical polygon strategy={strategy}
+  activeSector={id} onSector={onSector} focusSector={{...focus}}/>));
+ expect(svg.getAttribute('viewBox')).toBe(focused);
+ expect(onSector).not.toHaveBeenCalled();
+ expect(api.post).not.toHaveBeenCalled();
+});
+
 test('opening a march on the tactical map keeps the map open and zooms to a chosen step',async()=>{
  const [from,next,target]=grid.sectors.map(sector=>sector.id);
  const strategy={guild_id:1,clock:1794000000,

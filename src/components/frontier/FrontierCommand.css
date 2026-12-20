@@ -46,3 +46,31 @@
 }
 .frontier-battle-composition ul { margin-top: .25rem; padding-left: 1.25rem; }
 .frontier-battle-composition p { margin-bottom: .35rem; }
+
+.frontier-incoming {
+  margin: .7rem 0;
+  padding: .8rem;
+  border: 1px solid #ba8957;
+  border-left: 4px solid #a7482f;
+  border-radius: .55rem;
+  background: #fff0dc;
+  color: #44291d;
+  font: .9375rem/1.45 system-ui, sans-serif;
+}
+.frontier-incoming h3 { margin: 0 0 .45rem; font-size: 1.1rem; font-weight: 700; }
+.frontier-incoming ul { list-style: none; padding: 0; margin: 0; }
+.frontier-incoming-attack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: .55rem 1rem;
+  padding: .55rem 0;
+  border-top: 1px solid #dfb98e;
+  overflow-wrap: anywhere;
+}
+.frontier-incoming-attack > div:first-child { flex: 1 1 17rem; min-width: 0; }
+.frontier-incoming-attack h4 { font-size: 1rem; font-weight: 700; margin: 0 0 .25rem; }
+.frontier-incoming-attack p { margin: 0 0 .25rem; }
+.frontier-incoming-time time { display: inline-block; font-weight: 700; }
+.frontier-incoming-actions { display: flex; flex-wrap: wrap; gap: .4rem; }

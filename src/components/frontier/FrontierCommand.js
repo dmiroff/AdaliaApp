@@ -5,11 +5,16 @@ import FrontierBattleReport from './FrontierBattleReport';
 import FrontierMap from './FrontierMap';
 import {locationName} from './FrontierOperations';
 import FrontierEconomy from './FrontierEconomy';
-import FrontierSectorActions,{marchActions as actions} from './FrontierSectorActions';
+import FrontierSectorActions,{canReinforceSector,marchActions as actions} from './FrontierSectorActions';
 import {isFrontierObservationHost} from './observation';
 import './FrontierCommand.css';
 const n=v=>Number(v||0).toLocaleString('ru-RU',{maximumFractionDigits:2});
 const when=v=>v?new Date(v*1000).toLocaleString('ru-RU'):'—';
+const attackTime=v=>new Date(v*1000).toLocaleString('ru-RU',{
+ timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',year:'numeric',
+ hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
+})+' МСК';
+const attackTitles={raid_base:'Набег на поселение',capture:'Захват сектора',raid:'Набег на сектор',siege:'Осада замка'};
 const resources={food:'Провиант',essence:'Эссенция содержания',gold:'Монеты',daleons:'Далеоны',112:'Железная руда',114:'Брёвна',115:'Мешок угля',116:'Песчаник',117:'Мешок песка',118:'Стекло',119:'Доски',120:'Сталь',121:'Каменный блок',influence:'Влияние'};
 const statuses={idle:'На стоянке',garrison:'Гарнизон',march:'В походе',battle:'В бою',convoy:'Охраняет караван',escort:'Охраняет караван',returned:'Возвращён в гарнизон',destroyed:'Уничтожен',isolated:'Отрезан от базы',moving:'В пути',held:'Проход закрыт',proposed:'Предложен',active:'Действует',broken:'Расторгнут',finished:'Завершена',offered:'Предложена',shipping:'Доставка',accepted:'Принят',rejected:'Отклонён',expired:'Истёк',lost:'Потерян',delivered:'Доставлен',cancelled:'Отменён',completed:'Выполнен',blocked:'Заблокирован'};
 const treaties={nap:'Пакт о ненападении',alliance:'Союз',passage:'Право прохода',truce:'Перемирие'};
@@ -26,6 +31,35 @@ function NextTransition({route}){
  if(!route?.next)return null;
  const nextSector=locationName(route.path?.[route.step+1]);
  return <small>Следующий переход {nextSector&&`${nextSector} · `}{when(route.next)}</small>;
+}
+
+function IncomingAttacks({data,guildName,onOpen}){
+ const attacks=Array.isArray(data.incoming_attacks)?[...data.incoming_attacks].sort((a,b)=>a.attack_at-b.attack_at):[];
+ const hasBase=!data.bases||data.bases.some(base=>base.guild_id===data.guild_id);
+ if(!attacks.length)return null;
+ return <section className="frontier-incoming" aria-label="Входящие нападения">
+  <h3>Входящие нападения <span aria-live="polite">· {attacks.length}</span></h3>
+  <ul>{attacks.map(attack=>{
+   const sector=data.sectors?.find(s=>s.id===attack.sector);
+   const manualSiege=attack.action==='siege'&&attack.attacker_guild_id==null;
+   const canReinforce=data.can_manage&&hasBase&&!manualSiege&&canReinforceSector(data,attack.sector,sector);
+   return <li key={attack.id} className="frontier-incoming-attack">
+    <div>
+     <h4>{attackTitles[attack.action]||'Нападение'} · {attack.label&&attack.label!==attack.sector?`${attack.label} (${attack.sector})`:attack.sector}</h4>
+     <p>Нападающие: {attack.attacker_guild_id==null?'Местные войска':guildName(attack.attacker_guild_id)}.
+      {' '}{attack.troops==null?'Численность неизвестна.':`Бойцов: ${n(attack.troops)}.`}</p>
+     {attack.defender_guild_id!==data.guild_id&&<p>Защитник: {guildName(attack.defender_guild_id)}.</p>}
+     <p className="frontier-incoming-time">Начало атаки <time dateTime={new Date(attack.attack_at*1000).toISOString()}>{attackTime(attack.attack_at)}</time></p>
+     {manualSiege&&<p>До начала осады войдите в Обитель замка в игре, если она доступна, чтобы участвовать в ручном бою.</p>}
+     {attack.action==='siege'&&!manualSiege&&<p>Межгильдейская осада рассчитывается как автобой. Подкрепление к замку можно отправить до начала атаки.</p>}
+    </div>
+    <div className="frontier-incoming-actions">
+     <Button variant="outline-secondary" onClick={()=>onOpen(attack,false)}>К сектору</Button>
+     {canReinforce&&<Button onClick={()=>onOpen(attack,true)}>Усилить гарнизон</Button>}
+    </div>
+   </li>;
+  })}</ul>
+ </section>;
 }
 
 function RecentArmyMarches({events,armies,viewReport}){
@@ -61,6 +95,7 @@ export default function FrontierCommand({polygon=null}){
  const [pending,setPending]=useState(()=>stored(storageKey)),[busy,setBusy]=useState(false),[report,setReport]=useState(null);
  const [formFromMap,setFormFromMap]=useState(false);
  const [mapArmy,setMapArmy]=useState('');
+ const [sectorFocus,setSectorFocus]=useState(null);
  const armyHeading=useRef(null),focusArmyHeading=useRef(false);
  const [name,setName]=useState(''),[commander,setCommander]=useState('player'),[units,setUnits]=useState({}),[days,setDays]=useState('2'),[action,setAction]=useState('capture'),[reserve,setReserve]=useState(null);
  const [purchase, setPurchase] = useState({resource: 'food', amount: '', escort: ''});
@@ -126,6 +161,7 @@ export default function FrontierCommand({polygon=null}){
   focusArmyHeading.current=true;
   setArmy(id);
   setFormFromMap(false);
+  setSectorFocus(null);
   setTab('armies');
  };
  const armyOptions=<><option value="">Выберите отряд</option>{data?.armies?.map(a=><option key={a.id} value={a.id}>{a.name||a.id} · {a.at} · {statuses[a.status]||a.status}</option>)}</>;
@@ -147,7 +183,11 @@ export default function FrontierCommand({polygon=null}){
  const activeWars=data?.wars?.filter(w=>w.status==='active')||[],war=activeWars.find(w=>w.id===peaceWar);
  const assetOptions=(data?.sectors||[]).flatMap(s=>[{id:'sector:'+s.id,kind:'sector',sector:s.id,name:s.id,owner:s.owner},...(s.features||[]).filter(f=>f.kind==='castle').map(f=>({id:`castle:${s.id}:${f.castle_id}`,kind:'castle',sector:s.id,castle_id:f.castle_id,name:f.name,owner:f.owner}))]).filter(t=>war&&war.sides.flat().includes(t.owner)&&!(t.kind===war.objective.kind&&t.sector===war.objective.sector));
  const addTerm=()=>{const asset=assetOptions.find(x=>x.id===termAsset);if(!asset||termOwner==='')return;const {id,...t}=asset;if(!terms.some(v=>v.kind===t.kind&&v.sector===t.sector&&v.castle_id===t.castle_id))setTerms([...terms,{...t,owner:Number(termOwner)}]);};
- const selectSector=id=>{setSector(id);setRoadTo('');};
+ const selectSector=id=>{setSector(id);setRoadTo('');setSectorFocus(null);};
+ const openIncoming=(attack,reinforce)=>{
+  setSector(attack.sector);setRoadTo('');setMapArmy('');setTab('map');setFormFromMap(false);
+  setSectorFocus({sector:attack.sector,action:reinforce?'reinforce':''});
+ };
  const renderSector=adjacent=>{
   if(!sector)return null;
   const neighbours=ownSectors.filter(s=>adjacent.includes(s.id)&&!(data.roads||[]).includes([sector,s.id].sort().join('|')));
@@ -156,6 +196,7 @@ export default function FrontierCommand({polygon=null}){
     armies={stationary.filter(a=>Object.values(a.units||{}).some(count=>count>0))} armyId={army}
     onArmy={setArmy} onInspectArmy={openArmy} order={order} disabled={busy||!!pending}
     onFormArmy={()=>{setFormFromMap(true);setTab('armies');}} onClose={()=>selectSector('')}
+    requestedAction={sectorFocus?.sector===sector?sectorFocus:null}
     formatTime={when} formatArmy={locationName}>
     {Object.values(selected?.daily||{}).some(amount=>amount>0)&&<p className="frontier-sector-yield">
       <strong>Добыча за сутки</strong> <Cargo values={selected.daily}/>
@@ -220,18 +261,19 @@ export default function FrontierCommand({polygon=null}){
   {error&&<Alert variant="danger" role="alert">{error}</Alert>}{notice&&<Alert variant="success" role="status">{notice}</Alert>}
   {!data&&!error&&<p role="status">Собираем донесения…</p>}{data?.available===false&&<p className="frontier-note" role="status">{data.reason}</p>}
   {data?.available&&<>
+    <IncomingAttacks data={data} guildName={guild} onOpen={openIncoming}/>
     <div className="frontier-command-tabs">
       {[
         ['map','Карта и разведка'],['armies','Армии'],['supply','Поставки и торговля'],
         ['wars','Войны и договоры'],['treasury','Казна'],['journal','Донесения']
       ].map(([id,title])=><button type="button" key={id} aria-pressed={tab===id}
-        onClick={()=>{setTab(id);setMapArmy('');if(id!=='armies')setFormFromMap(false);setResource('food');setAmount('');}}>{title}</button>)}
+        onClick={()=>{setTab(id);setMapArmy('');setSectorFocus(null);if(id!=='armies')setFormFromMap(false);setResource('food');setAmount('');}}>{title}</button>)}
     </div>
   </>}
   {tab==='map'&&<FrontierMap tactical strategy={data?.available?data:null} polygon={!!polygon}
     onPolygonColour={polygon?.submit} onStrategyChange={setData} activeSector={sector}
     onSector={data?.available?selectSector:null} renderSector={renderSector}
-    activeArmy={army} focusArmy={mapArmy} onArmy={data?.available?openArmy:null}
+    activeArmy={army} focusArmy={mapArmy} focusSector={sectorFocus} onArmy={data?.available?openArmy:null}
     battle={latestBattle} onReport={viewReport}/>}
   {data?.available&&<>
   {tab==='armies'&&<>
@@ -252,7 +294,7 @@ export default function FrontierCommand({polygon=null}){
    </ul> : <p>Действующих отрядов нет.</p>}
    {a&&<div className="frontier-command-card" aria-label="Сведения об отряде">
    <div className="frontier-command-heading"><h3>{a.name||a.id}</h3>
-    <Button variant="outline-secondary" onClick={()=>{setMapArmy(a.id);setTab('map');}}>Показать на карте</Button>
+    <Button variant="outline-secondary" onClick={()=>{setSectorFocus(null);setMapArmy(a.id);setTab('map');}}>Показать на карте</Button>
    </div>
    {armyRoute?.path?.length>1&&<p>Оставшийся маршрут {armyRoute.path.slice(armyRoute.step).map(locationName).join(' → ')}</p>}
    <p>{a.castle_supply?'Обеспечение замка без линии снабжения':a.connected?'Есть связь с базой':'Нет линии снабжения'} · Готовность {n(a.readiness*100)}%</p><p>{Object.entries(a.units).map(([id,count])=>`${data.unit_names[id]||id}: ${count}`).join(', ')}</p><p>Запас: <Cargo values={a.supply}/></p><p>Содержание за сутки: <Cargo values={a.daily}/></p><p>Груз: <Cargo values={a.cargo}/></p><p>Индекс силы: {n(a.strength)}. Он не является вероятностью победы.</p>

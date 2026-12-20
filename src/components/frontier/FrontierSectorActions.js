@@ -1,4 +1,4 @@
-import React, {useId, useState} from 'react';
+import React, {useEffect, useId, useState} from 'react';
 import {Button, Form} from 'react-bootstrap';
 
 export const marchActions={
@@ -19,13 +19,21 @@ function attackCondition(data, owner, castle=false){
   return castle?'Для осады нужна война с владельцем замка.':'Для нападения нужна война с владельцем.';
 }
 
-function marchOptions(data, sector){
-  if(!sector||sector.stale)return {moves:[],reason:'Сначала разведайте сектор.'};
-  const own=sector.owner===data.guild_id;
-  const ally=(data.treaties||[]).some(t=>t.kind==='alliance'&&t.guilds.includes(sector.owner)
-    &&t.status==='active'&&(!t.expires||t.expires>data.clock));
-  const moves=[];
-  if(own||ally)moves.push('reinforce');
+export function canReinforceSector(data, sectorId, sector){
+  const friendly=owner=>owner===data.guild_id||(data.treaties||[]).some(t=>
+    t.kind==='alliance'&&t.guilds.includes(owner)&&t.status==='active'&&(!t.expires||t.expires>data.clock));
+  return Boolean((sector&&!sector.stale&&friendly(sector.owner))||(data.bases||[]).some(base=>
+    friendly(base.guild_id)&&base.entries?.includes(sectorId))||
+    sector?.features?.some(feature=>feature.kind==='castle'&&friendly(feature.owner))||
+    (data.incoming_attacks||[]).some(attack=>attack.sector===sectorId&&attack.action==='siege'&&
+      attack.attacker_guild_id!=null&&friendly(attack.defender_guild_id)));
+}
+
+function marchOptions(data, sectorId, sector){
+  const moves=canReinforceSector(data,sectorId,sector)?['reinforce']:[];
+  if(!sector||sector.stale)return {moves,reason:moves.length
+    ? 'Свой или союзный вход в поселение либо замок можно усилить до разведки сектора.'
+    : 'Сначала разведайте сектор.'};
   const reason=attackCondition(data,sector.owner);
   if(!reason)moves.push('capture','raid');
   const castle=sector.features?.find(f=>f.kind==='castle');
@@ -52,9 +60,15 @@ export function FrontierSectorPanel({sector, brief, onClose, children}){
 }
 
 export default function FrontierSectorActions({data, sectorId, sector, guildName, armies, armyId, onArmy, onInspectArmy,
-  order, onFormArmy, onClose, disabled, formatArmy, formatTime, children}){
-  const [choosing,setChoosing]=useState(false);
-  const [draftAction,setDraftAction]=useState('');
+  order, onFormArmy, onClose, disabled, formatArmy, formatTime, requestedAction, children}){
+  const [choosing,setChoosing]=useState(requestedAction?.action==='reinforce');
+  const [draftAction,setDraftAction]=useState(requestedAction?.action||'');
+  useEffect(()=>{
+    if(requestedAction?.action==='reinforce'){
+      setChoosing(true);
+      setDraftAction('reinforce');
+    }
+  },[requestedAction]);
   const armySelectId=useId();
   const actionSelectId=useId();
   const hasBase=!data.bases||data.bases.some(base=>base.guild_id===data.guild_id);
@@ -62,7 +76,7 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
   const scouts=data.orders.filter(o=>o.kind==='scout');
   const scoutOnWay=scouts.some(o=>o.target===sectorId);
   const routes=data.orders.filter(o=>o.target===sectorId);
-  const {moves,reason}=marchOptions(data,sector);
+  const {moves,reason}=marchOptions(data,sectorId,sector);
   const currentArmy=armies.find(a=>a.id===armyId)||(armies.length===1?armies[0]:null);
   const action=moves.includes(draftAction)?draftAction:moves[0];
   const blocked=disabled||data.syncing;
@@ -90,9 +104,11 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
       {data.syncing&&<p className="frontier-sector-hint">Идёт автобой. Приказы снова станут доступны после расчёта.</p>}
       {scouts.length>=3&&!scoutOnWay&&<p className="frontier-sector-hint">Все три разведчика в пути.</p>}
       {reason&&<p className="frontier-sector-hint">{reason}</p>}
-      {!!moves.length&&!armies.length&&(data.armies.length?
-        <p className="frontier-sector-hint">Свободных отрядов нет.</p>:
-        <Button variant="outline-secondary" className="frontier-sector-wide" onClick={onFormArmy}>Сформировать отряд</Button>)}
+      {!!moves.length&&!armies.length&&<>
+        {data.armies.length>0&&<p className="frontier-sector-hint">Свободных отрядов нет.</p>}
+        {(!data.armies.length||requestedAction?.action==='reinforce'&&Object.values(data.home_units||{}).some(count=>count>0))&&
+          <Button variant="outline-secondary" disabled={blocked} className="frontier-sector-wide" onClick={onFormArmy}>Сформировать отряд</Button>}
+      </>}
       {choosing&&!!moves.length&&!!armies.length&&<form className="frontier-sector-march" onSubmit={event=>{
         event.preventDefault();
         if(!blocked)submitMarch();
