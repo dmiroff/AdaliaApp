@@ -9,13 +9,13 @@ const date=v=>typeof v==='number'?new Date(v*1000).toLocaleString('ru-RU'):new D
 const pendingKey=()=>`frontier-b-pending:${localStorage.getItem('id')||'session'}`;
 const readPending=()=>{try{return JSON.parse(localStorage.getItem(pendingKey())||'null');}catch{return null;}};
 const kindNames={castle_upkeep:'Содержание замков',bootstrap:'Стартовый запас',hourly:'Производство и содержание',registry:'Изменение реестра',deposit:'Внесение в казну',withdraw:'Получение из казны',buy:'Покупка обеспечения'};
-export default function FrontierEconomy({full=false}){
+export default function FrontierEconomy({full=false,enabled=isFrontierObservationHost()}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[projects,setProjects]=useState(false);
  const [currency,setCurrency]=useState('gold'),[amount,setAmount]=useState(''),[resource,setResource]=useState('food'),[quantity,setQuantity]=useState('');
  const [pending,setPending]=useState(readPending),[uncertain,setUncertain]=useState(()=>!!readPending()?.uncertain),[sending,setSending]=useState(false),[success,setSuccess]=useState('');
- const active=isFrontierObservationHost();
+ const active=enabled;
  const load=useCallback(async()=>{setLoading(true);setError('');try{setData((await api.get('/frontier-economy/state')).data);}
- catch(e){setError(e.response?.status===404?'Стадия Б ещё не развёрнута на сервере зеркала. Нужен deploy_bot mirror.':e.response?.status===403?'Нет доступа к данным гильдии.':'Не удалось загрузить экономику поселения.');}finally{setLoading(false);}},[]);
+ catch(e){setError(e.response?.status===404?'Экономика поселения пока недоступна.':e.response?.status===403?'Нет доступа к данным гильдии.':'Не удалось загрузить экономику поселения.');}finally{setLoading(false);}},[]);
  useEffect(()=>{if(active)load();},[active,load]);
  if(!active)return null;
  const a=data?.account,d=a?.daily||{},canAct=data?.available&&a?.status==='active';
@@ -25,11 +25,11 @@ export default function FrontierEconomy({full=false}){
  const submit=async()=>{if(!pending||sending)return;setSending(true);setError('');try{const request={...pending};delete request.uncertain;await api.post('/frontier-economy/action',request);localStorage.removeItem(pendingKey());setUncertain(false);setPending(null);setAmount('');setQuantity('');setSuccess('Операция сохранена.');await load();}
  catch(e){const unknown=!e.response||e.response.status>=500;setUncertain(unknown);const retained={...pending,uncertain:unknown};setPending(retained);localStorage.setItem(pendingKey(),JSON.stringify(retained));setError(e.response?.data?.detail||'Ответ не получен. Повторите подтверждение: номер операции сохранён, в том числе после обновления страницы.');}finally{setSending(false);}};
  return <section className="frontier-observation fantasy-paper" aria-label="Экономика поселения">
-  <div className="frontier-observation-title"><h2>{full?'Казна и обеспечение':'Армии и казна · стадия Б'}</h2><Button onClick={load} disabled={loading}>{loading?'Загрузка…':'Обновить'}</Button></div>
-  <p>{full?'Казна гильдии и содержание домашнего гарнизона. Походные отряды учитываются отдельно.':'Тестовый баланс зеркала: реестр гарнизона, обеспечение и казна.'}</p>
+  <div className="frontier-observation-title"><h2>{full?'Казна и обеспечение':'Армии и казна'}</h2><Button onClick={load} disabled={loading}>{loading?'Загрузка…':'Обновить'}</Button></div>
+  <p>{full?'Казна гильдии и содержание домашнего гарнизона. Походные отряды учитываются отдельно.':'Реестр гарнизона, обеспечение и казна.'}</p>
   {error&&<Alert variant="danger">{error}</Alert>}{success&&<Alert variant="success">{success}</Alert>}
   <div hidden={full} className="d-flex flex-wrap gap-2 mb-3"><Button onClick={()=>setProjects(false)} aria-pressed={!projects}>Экономика</Button><Button onClick={()=>setProjects(true)} aria-pressed={projects}>Проекты армий и войн</Button></div>
-  {projects?<FrontierObservation stageB/>:<>
+  {projects?<FrontierObservation stageB enabled={enabled}/>:<>
    {!data&&!error&&<p role="status">Получаем сведения…</p>}
    {data?.available===false&&<p>{data.reason}</p>}
    {data?.available&&<>

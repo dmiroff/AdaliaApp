@@ -1785,7 +1785,7 @@ const Guild = observer(() => {
 
   return (
     <Container fluid className="guild-container">
-      {guild.hasGuild && isFrontierObservationHost() && <Link className="btn fantasy-btn mb-3" to="/map?view=orders">
+      {guild.hasGuild && (isFrontierObservationHost() || user.FrontierAvailable) && <Link className="btn fantasy-btn mb-3" to="/map?view=orders">
         Дикие Земли · карта и приказы
       </Link>}
       {error && (

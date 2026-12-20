@@ -87,7 +87,7 @@ function RecentArmyMarches({events,armies,viewReport}){
  </details>;
 }
 
-export default function FrontierCommand({polygon=null}){
+export default function FrontierCommand({polygon=null,enabled=isFrontierObservationHost()}){
  const storageKey=polygon?`${key()}:${polygon.id}:${polygon.data.guild_id}`:key();
  const [liveData,setData]=useState(null),[tab,setTab]=useState('map'),[sector,setSector]=useState(''),[army,setArmy]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(false);
  const data=polygon?polygon.data:liveData;
@@ -105,8 +105,8 @@ export default function FrontierCommand({polygon=null}){
  const [sectorEscort,setSectorEscort]=useState(null);
  const [other,setOther]=useState(''),[contract,setContract]=useState('nap'),[objective,setObjective]=useState('sector'),[resource,setResource]=useState('food'),[amount,setAmount]=useState(''),[price,setPrice]=useState(''),[roadTo,setRoadTo]=useState('');
  const [peaceWar,setPeaceWar]=useState(''),[winner,setWinner]=useState('0'),[terms,setTerms]=useState([]),[termAsset,setTermAsset]=useState(''),[termOwner,setTermOwner]=useState('');
- const load=useCallback(async(quiet=false)=>{if(!quiet)setLoading(true);try{setData((await api.get('/frontier-strategy/state')).data);if(!quiet)setError('');}catch(e){if(e.response?.status===403){setData({available:false,reason:e.response?.data?.detail||'Для приказов нужно состоять в гильдии.'});if(!quiet)setError('');}else if(!quiet)setError(e.response?.status===404?'Приказы ещё не установлены на сервере зеркала.':e.response?.data?.detail||'Не удалось получить состояние Диких Земель.');}finally{if(!quiet)setLoading(false);}},[]);
- useEffect(()=>{if(polygon||!isFrontierObservationHost())return;load();api.get('/player').then(r=>{const p=r.data?.data||r.data;setIsAdmin(p?.is_admin===true);}).catch(()=>{});const timer=setInterval(()=>load(true),15000);return()=>clearInterval(timer);},[load,polygon]);
+ const load=useCallback(async(quiet=false)=>{if(!quiet)setLoading(true);try{setData((await api.get('/frontier-strategy/state')).data);if(!quiet)setError('');}catch(e){if(e.response?.status===403){setData({available:false,reason:e.response?.data?.detail||'Для приказов нужно состоять в гильдии.'});if(!quiet)setError('');}else if(!quiet)setError(e.response?.status===404?'Стратегическая карта пока недоступна.':e.response?.data?.detail||'Не удалось получить состояние Диких Земель.');}finally{if(!quiet)setLoading(false);}},[]);
+ useEffect(()=>{if(polygon||!enabled)return;load();if(isFrontierObservationHost())api.get('/player').then(r=>{const p=r.data?.data||r.data;setIsAdmin(p?.is_admin===true);}).catch(()=>{});const timer=setInterval(()=>load(true),15000);return()=>clearInterval(timer);},[load,polygon,enabled]);
  useEffect(()=>{
   if(tab==='armies'&&focusArmyHeading.current){
    focusArmyHeading.current=false;
@@ -119,7 +119,7 @@ export default function FrontierCommand({polygon=null}){
    formation.current?.querySelector('summary')?.focus({preventScroll:true});
   }
  },[tab,formFromMap]);
- if(!isFrontierObservationHost())return null;
+ if(!enabled)return null;
  const runTest=async()=>{setTestRunning(true);setTestResult(null);setTestError('');setError('');try{setTestResult((await api.post('/frontier-strategy/self-test',{}, {timeout:120000})).data);setTestConfirm(false);setError('');}catch(e){setTestError(e.response?.data?.detail||'Проверка не завершилась. Тестовые изменения откатываются сервером.');}finally{setTestRunning(false);}};
  const guild=id=>data?.guild_id===id?data.guild_name:data?.guilds?.find(g=>g.id===id)?.name||`Гильдия ${id}`;
  const selected=data?.sectors?.find(s=>s.id===sector),a=data?.armies?.find(a=>a.id===army),manage=data?.can_manage,leader=data?.leader;
@@ -277,7 +277,7 @@ export default function FrontierCommand({polygon=null}){
         onClick={()=>{setTab(id);setMapArmy('');setSectorFocus(null);if(id!=='armies')setFormFromMap(false);setResource('food');setAmount('');}}>{title}</button>)}
     </div>
   </>}
-  {tab==='map'&&<FrontierMap tactical strategy={data?.available?data:null} polygon={!!polygon}
+  {tab==='map'&&<FrontierMap enabled={enabled} tactical strategy={data?.available?data:null} polygon={!!polygon}
     onPolygonColour={polygon?.submit} onStrategyChange={setData} activeSector={sector}
     onSector={data?.available?selectSector:null} renderSector={renderSector}
     activeArmy={army} focusArmy={mapArmy} focusSector={sectorFocus} onArmy={data?.available?openArmy:null}
@@ -380,7 +380,7 @@ export default function FrontierCommand({polygon=null}){
    <Cargo values={Object.fromEntries(['gold','daleons','food','essence'].map(resource=>[resource,data.account[resource]]))}/>
    <p>Долг по жалованью {n(data.account.wage_debt)} монет. Влияние {n(data.influence)}.</p>
    <h3>Склад поселения</h3><Cargo values={data.storage}/>
-  </div>:<FrontierEconomy full/>)}
+  </div>:<FrontierEconomy full enabled={enabled}/>)}
   {tab==='journal'&&<><h3>Последние донесения</h3>{data.recruitment&&<p>Эссенция найма: {n(data.recruitment.current)} / {n(data.recruitment.capacity)}. Награды в резерве: {n(data.recruitment.pending_rewards)}. За победу — {n(data.recruitment.battle_reward_percent)}% стоимости погибших врагов; раненые и призванные не учитываются. Резерв поступает по мере освобождения места.</p>}{[...data.events].reverse().map(e=><div key={e.id} className="frontier-command-card"><strong>{e.title}</strong><p>{when(e.at)}{e.sector?` · ${e.sector}`:''}{e.target?` → ${e.target}`:''}{e.score!==undefined?` · Счёт ${n(e.score)}`:''}</p>{e.recruitment_essence>0&&<p>Эссенция найма за бой: +{n(e.recruitment_essence)}</p>}{e.cargo&&<p><Cargo values={Object.fromEntries(Object.entries(e.cargo).map(([k,v])=>[k,v/1e6]))}/></p>}{e.battle&&<Button onClick={()=>viewReport(e.battle)}>Отчёт о бое</Button>}</div>)}</>}
   </>}
   {isAdmin&&<div className="frontier-command-card">

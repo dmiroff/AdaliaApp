@@ -47,7 +47,7 @@ const routeHitPath=points=>points.slice(1).map(([x,y],index)=>{
 export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onStrategyChange=null,
   activeSector='',polygon=false,onPolygonColour=null,renderSector=null,onArmy=null,activeArmy='',
   tactical=false,focusArmy='',focusSector=null,battle=null,onReport=null,unitNames,
-  armyAction='Открыть в «Армиях»',canOpenArmy=null}) {
+  armyAction='Открыть в «Армиях»',canOpenArmy=null,enabled=isFrontierObservationHost()}) {
   const sectorPickerId=useId();
   const [loadedStrategy,setLoadedStrategy]=useState(null);
   const strategy=suppliedStrategy===undefined?loadedStrategy:suppliedStrategy;
@@ -55,7 +55,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     const {data}=await api.get('/frontier-strategy/state');
     if(data.available){setLoadedStrategy(data);onStrategyChange?.(data);}
   },[onStrategyChange]);
-  useEffect(()=>{if(!polygon&&suppliedStrategy===undefined&&isFrontierObservationHost())refreshStrategy().catch(()=>{});},[polygon,suppliedStrategy,refreshStrategy]);
+  useEffect(()=>{if(!polygon&&suppliedStrategy===undefined&&enabled)refreshStrategy().catch(()=>{});},[polygon,suppliedStrategy,refreshStrategy,enabled]);
   const [grid,setGrid]=useState(null),[state,setState]=useState(null),[error,setError]=useState('');
   const [selected,setSelected]=useState(null),[confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
   const [view,setView]=useState(null),[labels,setLabels]=useState(false);
@@ -268,7 +268,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
   </ul>;
   const colourLegend=<>
     <div className="frontier-legend">{grid.biomes.map(b=><span key={b.id}><i style={{background:b.colour}}/>{b.name}</span>)}</div>
-    {strategy&&<><div className="frontier-legend" aria-label="Владельцы секторов"><span><i style={{background:NEUTRAL}}/>Защитники Обителей и Диких Земель</span>{[...(strategy.guild_id==null?[]:[{id:strategy.guild_id,name:strategy.guild_name}]),...(strategy.guilds||[])].filter(g=>g.id===strategy.guild_id||(strategy.sectors||[]).some(s=>s.owner===g.id)).map(g=><span key={g.id}><i style={{background:ownerColour(g.id,strategy)}}/>{g.name}</span>)}</div>{strategy.guild_colour&&isFrontierObservationHost()&&(!polygon||onPolygonColour)&&<GuildColourPicker data={strategy} onSaved={refreshStrategy} submit={onPolygonColour}/>}</>}
+    {strategy&&<><div className="frontier-legend" aria-label="Владельцы секторов"><span><i style={{background:NEUTRAL}}/>Защитники Обителей и Диких Земель</span>{[...(strategy.guild_id==null?[]:[{id:strategy.guild_id,name:strategy.guild_name}]),...(strategy.guilds||[])].filter(g=>g.id===strategy.guild_id||(strategy.sectors||[]).some(s=>s.owner===g.id)).map(g=><span key={g.id}><i style={{background:ownerColour(g.id,strategy)}}/>{g.name}</span>)}</div>{strategy.guild_colour&&enabled&&(!polygon||onPolygonColour)&&<GuildColourPicker data={strategy} onSaved={refreshStrategy} submit={onPolygonColour}/>}</>}
   </>;
   const query=sectorQuery.toLocaleUpperCase('ru-RU').replace(/\s/g,'').replace(/^C/,'С');
   const matches=query?grid.sectors.filter(s=>s.id.includes(query)).slice(0,8):[];

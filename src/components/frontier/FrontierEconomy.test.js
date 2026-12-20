@@ -44,5 +44,5 @@ test('ordinary member may deposit but does not see treasury spending',async()=>{
 });
 test('missing backend stays explicit and never manufactures balances',async()=>{
  api.get.mockRejectedValue({response:{status:404}});await act(async()=>root.render(<FrontierEconomy/>));
- expect(container.textContent).toContain('Нужен deploy_bot mirror');expect(container.textContent).not.toContain('выдан однократно');expect(api.post).not.toHaveBeenCalled();
+ expect(container.textContent).toContain('Экономика поселения пока недоступна.');expect(container.textContent).not.toContain('выдан однократно');expect(api.post).not.toHaveBeenCalled();
 });

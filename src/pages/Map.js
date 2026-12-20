@@ -17,6 +17,7 @@ const Map = observer(() => {
   const {user} = useContext(Context);
   const [params, setParams] = useSearchParams();
   const mirror = isFrontierObservationHost();
+  const enabled = mirror || user.FrontierAvailable;
   const admin = mirror && user.FrontierAdmin;
   const tabs = [
     ['westlands','Дикие Земли'],
@@ -24,7 +25,7 @@ const Map = observer(() => {
     ...(admin ? [['polygon','Полигон админа']] : []),
   ];
   const region = tabs.find(([id]) => id === params.get('view'))?.[0] || 'westlands';
-  const workspace = mirror && region!=='world';
+  const workspace = enabled && region!=='world';
   const RegionButton = workspace ? 'button' : Button;
   return (
     <Container className={`map-page mt-3${workspace?' frontier-page':''}`}>
@@ -35,7 +36,7 @@ const Map = observer(() => {
             {tabs.map(([id,title]) =>
               <RegionButton type="button" key={id} aria-pressed={region===id} onClick={() => setParams({view:id})}>{title}</RegionButton>)}
           </nav>
-          {region==='westlands' && (mirror ? <FrontierCommand/> : <FrontierMap/>)}
+          {region==='westlands' && (enabled ? <FrontierCommand enabled={enabled}/> : <FrontierMap/>)}
           {region==='world' && <InteractiveMap/>}
           {region==='polygon' && <FrontierPolygon/>}
         </Col>

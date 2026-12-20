@@ -416,3 +416,19 @@ test('battle recruitment essence is distinct from supplies, shows reserve and ow
  expect(dialog.textContent).toContain('Эссенция найма вашей гильдии: +4,5');
  expect(dialog.textContent).not.toContain('+9');
 });
+
+
+test('production strategy requires authenticated server availability and keeps mirror tools hidden',async()=>{
+ const previous=window.location;
+ Object.defineProperty(window,'location',{configurable:true,value:{hostname:'adaliagame.ru'}});
+ try{
+  await act(async()=>root.render(<FrontierCommand enabled={false}/>));
+  expect(container.textContent).toBe('');expect(api.get).not.toHaveBeenCalled();
+  await act(async()=>root.render(<FrontierCommand enabled/>));
+  expect(api.get).toHaveBeenCalledWith('/frontier-strategy/state');
+  expect(api.get).not.toHaveBeenCalledWith('/player');
+  expect(container.textContent).toContain('Публичная сетка');
+  expect(container.textContent).not.toContain('Проверка администратора зеркала');
+  expect(api.post).not.toHaveBeenCalled();
+ }finally{Object.defineProperty(window,'location',{configurable:true,value:previous});}
+});

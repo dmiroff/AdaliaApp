@@ -7,11 +7,10 @@ export function WarScore({score=0}){
  const value=Math.max(-100,Math.min(100,Number(score)||0));
  return <div className="frontier-war-score" aria-label={`Счёт войны: ${value}`}><div className="frontier-war-scale"><span style={{left:`${(value+100)/2}%`}}/></div><div className="d-flex justify-content-between"><span>−100 · сторона 2</span><strong>{value>0?'+':''}{value}</strong><span>+100 · сторона 1</span></div></div>;
 }
-export default function FrontierObservation({stageB=false}){
+export default function FrontierObservation({stageB=false,enabled=isFrontierObservationHost()}){
  const [data,setData]=useState(null),[grid,setGrid]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false);
  const [commander,setCommander]=useState('player'),[quantities,setQuantities]=useState({}),[from,setFrom]=useState(''),[to,setTo]=useState(''),[score,setScore]=useState(0);
  const [objectiveType,setObjectiveType]=useState('sector'),[objectiveSector,setObjectiveSector]=useState(''),[objectiveCastle,setObjectiveCastle]=useState('');
- const enabled=isFrontierObservationHost();
  const load=useCallback(async()=>{setLoading(true);setError('');try{
   const [snapshot,map]=await Promise.all([loadObservation(),fetch(`${process.env.PUBLIC_URL||''}/maps/westlands-grid.json`).then(r=>{if(!r.ok)throw new Error();return r.json();})]);
   setData(snapshot);setGrid(map);setQuantities({});
@@ -26,7 +25,7 @@ export default function FrontierObservation({stageB=false}){
  const route=grid&&from&&to?findRoute(grid,from,to):null;
  return <section className="frontier-observation fantasy-paper" aria-label="Наблюдение за армиями">
   <div className="frontier-observation-title"><h2>Владения гильдии · наблюдение</h2><Button disabled={loading} onClick={load}>{loading?'Загрузка…':'Обновить состав'}</Button></div>
-  <p>Изучайте гарнизон и рассчитывайте состав похода. Войска, запасы и деньги сохраняются; фактические походы и войны пока не запускаются.</p>
+  <p>Изучайте гарнизон и рассчитывайте состав похода. Приказы и передвижение войск доступны в разделе карты.</p>
   {error&&<Alert variant="danger">{error}</Alert>}
   {!data&&!error&&<p role="status">Получаем сведения поселения…</p>}
   {data?.available===false&&<p>{data.reason}</p>}
@@ -34,7 +33,7 @@ export default function FrontierObservation({stageB=false}){
    <Tab eventKey="army" title="Армия">
     {data?.available&&<><h3>{data.guild_name||'Ваша гильдия'}</h3>
      <div className="frontier-summary"><span>В гарнизоне: <strong>{fmt(data.roster_count)}</strong></span><span>Индекс силы: <strong>{fmt(data.power)}</strong></span><span>Командная нагрузка: <strong>{fmt(data.command_load)}</strong></span></div>
-     <p className="frontier-note">{data.catalog_live?'Параметры сверены с текущими существами зеркала.':'Состав получен из поселения, параметры взяты из каталога. Оценка предварительная.'} Старый гарнизон не хранит индивидуальное здоровье: расчёт при полной готовности. Очередь найма и занятые герои не добавляются к свободным силам.</p>
+     <p className="frontier-note">{data.catalog_live?'Параметры сверены с текущими существами игры.':'Состав получен из поселения, параметры взяты из каталога. Оценка предварительная.'} Старый гарнизон не хранит индивидуальное здоровье: расчёт при полной готовности. Очередь найма и занятые герои не добавляются к свободным силам.</p>
      {(data.warnings||[]).map((w,i)=><Alert key={i} variant="warning">{w}</Alert>)}
      <Form.Group className="mb-3"><Form.Label htmlFor="frontier-commander">Командир проекта</Form.Label><Form.Select id="frontier-commander" value={chosen?.id||''} onChange={e=>setCommander(e.target.value)}>{data.commanders.map(c=><option key={c.id} value={c.id}>{c.name} · {c.kind==='strategist'?'стратег':c.kind==='combat'?'герой-боец':'игрок'} · вместимость {c.capacity}</option>)}</Form.Select></Form.Group>
      {chosen?.breakdown&&<p>Вместимость: база {chosen.breakdown.base} + уровень {chosen.breakdown.level} + харизма {chosen.breakdown.charisma} + воодушевление {chosen.breakdown.inspiration}. Воодушевление использует действующий навык убеждения.</p>}
@@ -52,7 +51,7 @@ export default function FrontierObservation({stageB=false}){
     <p className="frontier-note">Старт проекта задаётся вручную. Географический маршрут не означает права прохода или наличия разведки. В действующей системе союзная цель усилит гарнизон; у вражеской появится выбор захвата или набега. В первом выпуске одно ребро занимает минуту.</p>
    </Tab>
    <Tab eventKey="wars" title="Войны и договоры">
-    <p>Активных войн новой системы пока нет. Цель будущей войны — сектор или замок; удержание, захваты, разгром войск и допустимые PvP-победы дают счёт. Набеги дают меньше.</p>
+    <p>Цель войны — сектор или замок. Удержание, захваты, разгром войск и допустимые PvP-победы дают счёт. Набеги дают меньше.</p>
     <h3>Цель войны · проект</h3>
     <Form.Group className="mb-3"><Form.Label htmlFor="frontier-objective-type">Тип цели</Form.Label><Form.Select id="frontier-objective-type" value={objectiveType} onChange={e=>setObjectiveType(e.target.value)}><option value="sector">Удержание сектора</option><option value="castle">Захват замка</option></Form.Select></Form.Group>
     {objectiveType==='sector'?<Form.Group className="mb-3"><Form.Label htmlFor="frontier-objective-sector">Сектор цели</Form.Label><Form.Select id="frontier-objective-sector" value={objectiveSector} onChange={e=>setObjectiveSector(e.target.value)}><option value="">Выберите сектор</option>{grid?.sectors.map(s=><option key={s.id} value={s.id}>{s.id}</option>)}</Form.Select></Form.Group>:<Form.Group className="mb-3"><Form.Label htmlFor="frontier-objective-castle">Название известного замка</Form.Label><Form.Control id="frontier-objective-castle" maxLength={80} value={objectiveCastle} onChange={e=>setObjectiveCastle(e.target.value)} placeholder="Введите название"/></Form.Group>}
