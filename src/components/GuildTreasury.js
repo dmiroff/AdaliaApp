@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {Alert, Button, Form, Modal, Table} from 'react-bootstrap';
 import api from '../http/apiClient';
+import CastleUpkeepPanel from './CastleUpkeepPanel';
 import './frontier/FrontierObservation.css';
 
 const storageKey = () => `guild-treasury-confirmation:${localStorage.getItem('id') || 'session'}`;
@@ -82,6 +83,7 @@ export default function GuildTreasury() {
         <Button disabled={disabled} onClick={() => propose('deposit')}>Внести в казну</Button>
         {data.can_manage && <Button disabled={disabled} onClick={() => propose('withdraw')}>Получить из казны</Button>}
       </div>
+      <CastleUpkeepPanel guildId={data.guild_id} refresh={data} onChanged={load} disabled={disabled}/>
       <h3>Аватарка гильдии</h3>
       <p>Заказ у администраторов — <strong>1000 далеонов из казны</strong>. Картинка появится в списке гильдий. При отказе 1000 далеонов вернутся в казну.</p>
       {(data.avatar_orders || []).map(order => <Alert key={order.id} variant="info">Оплаченная заявка: {order.brief}<br/>Номер: {order.id}</Alert>)}
@@ -92,7 +94,7 @@ export default function GuildTreasury() {
         <Button disabled={disabled || !!data.avatar_orders?.length} onClick={draftAvatar}>Заказать аватарку за 1000 далеонов</Button>
       </>}
       {data.ledger?.length > 0 && <><h3 className="mt-4">Журнал казны</h3><Table responsive size="sm"><thead><tr><th>Когда</th><th>Кто</th><th>Операция</th><th>Изменение</th></tr></thead><tbody>
-        {data.ledger.map(entry => <tr key={entry.id}><td>{new Date(entry.created_at).toLocaleString('ru-RU')}</td><td>{entry.actor_name || 'Игрок'} (ID {entry.actor_id})</td><td>{{deposit:'Взнос',withdraw:'Снятие',avatar_order:'Заказ аватарки',avatar_refund:'Возврат за аватарку'}[entry.kind] || entry.kind}</td><td>{entry.payload.daleons !== undefined ? `${entry.payload.daleons} далеонов` : `${entry.payload.amount} ${entry.payload.currency === 'gold' ? 'монет' : 'далеонов'}`}</td></tr>)}
+        {data.ledger.map(entry => <tr key={entry.id}><td>{new Date(entry.created_at).toLocaleString('ru-RU')}</td><td>{entry.kind === 'castle_upkeep' ? 'Казна' : `${entry.actor_name || 'Игрок'} (ID ${entry.actor_id})`}</td><td>{{deposit:'Взнос',withdraw:'Снятие',avatar_order:'Заказ аватарки',avatar_refund:'Возврат за аватарку',castle_upkeep:{paid:'Содержание замка',unpaid:'Долг за замок',released:'Замок возвращён нейтралам'}[entry.payload.action] || 'Содержание замков'}[entry.kind] || entry.kind}</td><td>{entry.payload.daleons !== undefined ? `${entry.payload.daleons} далеонов` : `${entry.payload.amount} ${entry.payload.currency === 'gold' ? 'монет' : 'далеонов'}`}</td></tr>)}
       </tbody></Table></>}
     </>}
     <Modal className="frontier-operation-modal" backdropClassName="frontier-operation-backdrop" show={!!pending} onHide={cancel} backdrop="static" centered aria-labelledby="guild-treasury-confirm-title">
