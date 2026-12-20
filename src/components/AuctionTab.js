@@ -371,9 +371,10 @@ const AuctionLotCard = ({ lot, onBidClick, onBuyoutClick, onViewHistory, current
       <Card.Body className="d-flex flex-column">
         <div className="d-flex justify-content-between align-items-start mb-2">
           <Card.Title className="fantasy-text-primary">
-            №{lot.id} {lot.name}
+            №{lot.id} {lot.name}{lot.quantity > 1 ? ` × ${lot.quantity}` : ''}
           </Card.Title>
           <div className="d-flex flex-column align-items-end">
+            {lot.castle_liquidation_id != null && <Badge bg="secondary" className="mt-1">Городской лот</Badge>}
             {isMyLot && <Badge bg="warning" className="mt-1">Мой лот</Badge>}
             {isMyBid && !isMyLot && <Badge bg="info" className="mt-1">Моя ставка</Badge>}
           </div>
@@ -382,7 +383,7 @@ const AuctionLotCard = ({ lot, onBidClick, onBuyoutClick, onViewHistory, current
           <small className="fantasy-text-muted">
             Текущая цена: <strong>{lot.start_price} 🌕</strong><br/>
             {lot.buyout_price > 0 && `Выкуп: ${lot.buyout_price} 🌕`}
-            {lot.buyout_price === 0 && `Выкуп: недоступен`}
+            {!(lot.buyout_price > 0) && `Выкуп: недоступен`}
             <br/>Шаг ставки: {lot.price_step} 🌕
             {endTime && <><br/>Завершение: <strong>{endTime}</strong></>}
           </small>
