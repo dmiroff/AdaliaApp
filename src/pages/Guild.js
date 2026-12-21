@@ -34,6 +34,7 @@ import {
 import { dict_translator, attributes_dict } from "../utils/Helpers";
 import "./Guild.css";
 import GuildTreasury from '../components/GuildTreasury';
+import GuildSuccession from '../components/GuildSuccession';
 import CastleStorage from "../components/CastleStorage";
 import SettlementComponent from "../components/settlement_tabs/SettlementComponent";
 
@@ -878,7 +879,9 @@ const Guild = observer(() => {
                                 <div className="member-info flex-grow-1">
                                   <div className="member-card__name-row d-flex align-items-center">
                                     <h6 className="fantasy-text-dark mb-1 mb-0 me-2">{member.name || "Без имени"}</h6>
-                                    {getRoleBadge(member.role)}
+                                    {guildData.deputy_id != null && String(guildData.deputy_id) === String(member.id)
+                                      ? <Badge bg="info" text="dark" className="ms-1">Заместитель</Badge>
+                                      : getRoleBadge(member.role)}
                                   </div>
                                   <div className="member-details">
                                     <small className="text-muted d-block">
@@ -1817,6 +1820,10 @@ const Guild = observer(() => {
           {renderGeneralTab()}
         </Tab>
         
+        <Tab eventKey="succession" title="Руководство" mountOnEnter unmountOnExit>
+          <GuildSuccession onChanged={fetchGuildData}/>
+        </Tab>
+
         <Tab eventKey="treasury" title="Казна и аватарка" mountOnEnter unmountOnExit>
           <GuildTreasury/>
         </Tab>
