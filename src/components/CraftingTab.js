@@ -15,7 +15,15 @@ export default function CraftingTab() {
     const { data } = await apiClient.get('/crafting');
     setCatalog(data);
   };
-  useEffect(() => { reload().catch(e => setError(e.response?.data?.detail || 'Не удалось загрузить рецепты')); }, []);
+  const loadCatalogue = async () => {
+    setError('');
+    try {
+      await reload();
+    } catch (e) {
+      setError(e.response?.data?.detail || 'Не удалось загрузить рецепты');
+    }
+  };
+  useEffect(() => { loadCatalogue(); }, []);
   const craft = async (recipe) => {
     setBusy(true); setError(''); setMessage('');
     const request = pending?.recipe === recipe && pending?.batches === batches
@@ -44,7 +52,10 @@ export default function CraftingTab() {
       if (e.response && e.response.status < 500) setPendingBook(null);
     } finally { setBusy(false); }
   };
-  if (!catalog) return error ? <Alert variant="danger">{error}</Alert> : <Spinner animation="border" />;
+  if (!catalog) return error ? <Alert variant="danger">
+    <div>{error}</div>
+    <Button className="mt-2" variant="outline-danger" onClick={loadCatalogue}>Повторить загрузку</Button>
+  </Alert> : <Spinner animation="border" aria-label="Загрузка рецептов" />;
   return <div className="fantasy-paper p-3">
     <h3>⚒️ Кузня</h3>
     <p>Рецепты используют материалы из инвентаря. Навык Кузнеца увеличивает выход расходников.</p>
