@@ -49,6 +49,9 @@ export default function GuildSuccession({onChanged}) {
         {data.warned && <Alert variant="warning">
           {data.reason === 'ban' ? 'Глава заблокирован' : 'Глава отсутствует'} {data.elapsed_days} дн.<br/>
           Передача управления с {new Date(data.transfer_date).toLocaleString('ru-RU', {timeZone: 'Europe/Moscow'})} МСК.
+          {data.dissolution_date && !data.deputy_active && !Object.keys(data.votes).length && <><br/>
+            При отсутствии голосов гильдия будет распущена {new Date(data.dissolution_date).toLocaleString('ru-RU', {timeZone: 'Europe/Moscow'})} МСК.
+          </>}
         </Alert>}
         {data.can_appoint && <Form onSubmit={e => {e.preventDefault(); submit('appoint', deputy);}}>
           <Form.Group className="mb-3">
