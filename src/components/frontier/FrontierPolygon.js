@@ -122,6 +122,7 @@ export default function FrontierPolygon() {
       {selected.owner === null && <Button variant="outline-secondary" disabled={busy}
         onClick={() => {setOrigin(sector);setArmy('');setAction('patrol');setChoosingNeutral(true);}}>Выбрать источником</Button>}
     </div>
+    {selected.farm && <p>{selected.farm.resource==='food'?'Ферма':'Источник эссенции'} · уровень {selected.farm.level}/3.</p>}
     {castle && <details className="frontier-polygon-instructions">
       <summary>Подготовить замок для теста</summary>
       <p>Владелец: {nameOf(castle.owner)}. Стена: {castle.wall || 0}.</p>

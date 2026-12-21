@@ -103,6 +103,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
  const [supply, setSupply] = useState({resource: 'food', amount: '', escort: ''});
  const [trade, setTrade] = useState({resource: 'food', amount: '', escort: ''});
  const [sectorEscort,setSectorEscort]=useState(null);
+ const [farmChoice,setFarmChoice]=useState(null);
  const [other,setOther]=useState(''),[contract,setContract]=useState('nap'),[objective,setObjective]=useState('sector'),[resource,setResource]=useState('food'),[amount,setAmount]=useState(''),[price,setPrice]=useState(''),[roadTo,setRoadTo]=useState('');
  const [peaceWar,setPeaceWar]=useState(''),[winner,setWinner]=useState('0'),[terms,setTerms]=useState([]),[termAsset,setTermAsset]=useState(''),[termOwner,setTermOwner]=useState('');
  const load=useCallback(async(quiet=false)=>{if(!quiet)setLoading(true);try{setData((await api.get('/frontier-strategy/state')).data);if(!quiet)setError('');}catch(e){if(e.response?.status===403){setData({available:false,reason:e.response?.data?.detail||'Для приказов нужно состоять в гильдии.'});if(!quiet)setError('');}else if(!quiet)setError(e.response?.status===404?'Стратегическая карта пока недоступна.':e.response?.data?.detail||'Не удалось получить состояние Диких Земель.');}finally{if(!quiet)setLoading(false);}},[]);
@@ -187,6 +188,11 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
  const costText=(cost,multiplier=1)=>Object.entries(cost).map(([id,count])=>`${n(count*multiplier)} · ${resourceNames[id]||id}`).join(', ');
  const roadPrice=data?.prices?.road||{114:10,116:10,gold:1000};
  const outpostPrice=data?.prices?.outpost||{114:20,116:20,gold:5000};
+ const farm=selected?.farm;
+ const farmResource=farm?.resource||(farmChoice?.sector===sector?farmChoice.resource:'food');
+ const nextFarmLevel=(farm?.level||0)+1;
+ const nextFarm=data?.prices?.farms?.[nextFarmLevel];
+ const farmTitle=value=>value==='essence'?'Источник эссенции':'Ферма';
  const activeWars=data?.wars?.filter(w=>w.status==='active')||[],war=activeWars.find(w=>w.id===peaceWar);
  const assetOptions=(data?.sectors||[]).flatMap(s=>[{id:'sector:'+s.id,kind:'sector',sector:s.id,name:s.id,owner:s.owner},...(s.features||[]).filter(f=>f.kind==='castle').map(f=>({id:`castle:${s.id}:${f.castle_id}`,kind:'castle',sector:s.id,castle_id:f.castle_id,name:f.name,owner:f.owner}))]).filter(t=>war&&war.sides.flat().includes(t.owner)&&!(t.kind===war.objective.kind&&t.sector===war.objective.sector));
  const addTerm=()=>{const asset=assetOptions.find(x=>x.id===termAsset);if(!asset||termOwner==='')return;const {id,...t}=asset;if(!terms.some(v=>v.kind===t.kind&&v.sector===t.sector&&v.castle_id===t.castle_id))setTerms([...terms,{...t,owner:Number(termOwner)}]);};
@@ -214,6 +220,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     {selected&&<details className="frontier-sector-details">
       <summary>{selected.owner===data.guild_id&&manage?'Резерв и постройки':'Сведения о секторе'}</summary>
       <p>Разведка {when(selected.observed_at)}. Аванпост {selected.outpost||0}/3.</p>
+      {farm&&<p>{farmTitle(farm.resource)} · уровень {farm.level}/3.</p>}
       <p>Местный склад <Cargo values={selected.stock}/></p>
       {Object.keys(selected.defenders||{}).length>0&&<p>
         Защитники {Object.entries(selected.defenders).map(([id,count])=>`${data.unit_names[id]||id} × ${count}`).join(', ')}
@@ -239,6 +246,22 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
             Улучшить аванпост
           </Button>}
         </div>
+        {leader&&selected.farmable&&data?.prices?.farms&&<div className="frontier-command-fields">
+          {!farm&&<Select label="Хозяйство сектора" value={farmResource}
+            onChange={value=>setFarmChoice({sector,resource:value})}>
+            <option value="food">Ферма · провиант</option>
+            <option value="essence">Источник эссенции снабжения</option>
+          </Select>}
+          {nextFarm&&<Button disabled={busy||!!pending||data.syncing||!!selected.battle}
+            onClick={()=>order('develop_farm',{sector,resource:farmResource},
+              `${farmTitle(farmResource)} · уровень ${nextFarmLevel} · ${sector}`,
+              `Выпуск ${n(nextFarm[farmResource])} ${resourceNames[farmResource]} в сутки. Стоимость — ${costText(nextFarm.cost)}. Хозяйство заменяет природную добычу сектора.`)}>
+            {farm?'Улучшить хозяйство':`Построить: ${farmTitle(farmResource)}`}
+          </Button>}
+          {farm&&<Button variant="outline-secondary" disabled={busy||!!pending||data.syncing||!!selected.battle}
+            onClick={()=>order('dismantle_farm',{sector},`Разобрать хозяйство ${sector}`,
+              'Хозяйство будет разобрано, природная добыча восстановится. Потраченные ресурсы не возвращаются.')}>Разобрать хозяйство</Button>}
+        </div>}
         {leader&&!!neighbours.length&&<div className="frontier-command-fields">
           <Select label="Соседний сектор для дороги" value={roadTarget} onChange={setRoadTo}>
             <option value="">Выберите свой сектор</option>
