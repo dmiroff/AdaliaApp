@@ -36,4 +36,7 @@ function copy(directory, destination) {
   }
 }
 copy(source, target);
+// The game catalogue uses the original lowercase Russian filename.
+const iceDirectory = path.join(target, 'Ingredients');
+fs.symlinkSync('Воплощение Льда.webp', path.join(iceDirectory, 'Воплощение льда.webp'));
 console.log(`Prepared runtime item images: ${aliases} bundled aliases, ${copies} additional files`);
