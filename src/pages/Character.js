@@ -1,6 +1,7 @@
 import {effectRows} from '../utils/effectPresentation';
 import {formatExperienceProgress} from '../utils/experienceDisplay';
 import SpellBook from '../components/SpellBook';
+import AbilityOrder from '../components/AbilityOrder';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
 import {isPlayerEventsEnabled} from '../utils/playerEvents';
 import { useState, useContext, useEffect, useMemo } from "react";
@@ -94,6 +95,7 @@ const Character = observer(() => {
   console.log("[Character] initialData:", initialData, "initialLoading:", initialLoading, "initialError:", initialError);
 
   const [playerData, setPlayerData] = useState(null);
+  const [showAbilityOrder, setShowAbilityOrder] = useState(false);
   const experienceMode = user.player_data?.experience_display_mode || playerData?.experience_display_mode || "numbers";
   const experienceText = formatExperienceProgress(playerData?.experience, playerData?.experience_next_level, experienceMode);
   const activeSection = Object.keys(sectionHashes).find(section => sectionHashes[section] === hash) || 'Параметры';
@@ -488,11 +490,20 @@ const Character = observer(() => {
         );
       case "abilityCards":
         return (
-          <Row>
-            {Object.entries(categoryData.data).map(([key, value]) => (
-              <AbilityCard key={key} abilityKey={key} abilityData={value} />
-            ))}
-          </Row>
+          <>
+            <div className="spell-book-tools">
+              <button type="button" aria-expanded={showAbilityOrder}
+                onClick={() => setShowAbilityOrder(value => !value)}>Настроить порядок умений</button>
+            </div>
+            {showAbilityOrder && <AbilityOrder onPurchased={daleons => setPlayerData(previous => ({
+              ...previous, daleons, upgrades: [...new Set([...(previous.upgrades || []), 'Порядок умений'])],
+            }))}/>}
+            <Row>
+              {Object.entries(categoryData.data).map(([key, value]) => (
+                <AbilityCard key={key} abilityKey={key} abilityData={value} />
+              ))}
+            </Row>
+          </>
         );
       case "cards":
         return (

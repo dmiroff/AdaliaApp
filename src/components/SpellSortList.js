@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { elementName } from '../utils/spellBook';
 
-export default function SpellSortList({ order, elementOf, disabled, onMove, renderSpell, compact = false }) {
+export default function SpellSortList({ order, elementOf, disabled, onMove, renderSpell, compact = false, labelOf = key => key }) {
   const list = useRef(null);
   const drag = useRef(null);
   const [target, setTarget] = useState(null);
@@ -68,12 +68,12 @@ export default function SpellSortList({ order, elementOf, disabled, onMove, rend
                 onLostPointerCapture={end}
               >⠿</span>
             )}
-            {compact && <strong className="spell-book-spell-name">{key}</strong>}
-            <span>{elementName(elementOf(key))}</span>
+            {compact && <strong className="spell-book-spell-name">{labelOf(key)}</strong>}
+            {elementOf && <span>{elementName(elementOf(key))}</span>}
             <label>
               Позиция
               <select
-                aria-label={`Позиция: ${key}`}
+                aria-label={`Позиция: ${labelOf(key)}`}
                 value={index}
                 disabled={disabled}
                 onChange={event => onMove(key, Number(event.target.value))}

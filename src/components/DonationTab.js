@@ -3,6 +3,7 @@ import ItemFilters from './ItemFilters';
 import {emptyBrowse, productFields, productSorts} from '../utils/itemBrowseFields';
 import {browseLocalItems, itemFilterOptions} from '../utils/localItemBrowse';
 import { SPELL_BOOK_PRICE, SPELL_BOOK_PRODUCT_ID } from '../utils/spellBook';
+import { ABILITY_ORDER_PRICE, ABILITY_ORDER_PRODUCT_ID } from './AbilityOrder';
 import { observer } from "mobx-react-lite";
 import { Row, Col, Card, Button, Badge, Alert, Modal, Spinner, Form, Tabs, Tab } from "react-bootstrap";
 import { Context } from "../index";
@@ -157,6 +158,17 @@ const DonationTab = observer(() => {
 
   // Список товаров с категориями
   const donationProducts = [
+    {
+      id: ABILITY_ORDER_PRODUCT_ID,
+      name: "⚡ Порядок умений",
+      description: "Выбирайте порядок классовых, оружейных и знаковых умений в бою",
+      price: ABILITY_ORDER_PRICE,
+      currency: "💎",
+      features: ["Разовая покупка", "Настройка в разделе «Персонаж → Умения»", "Действует в боте и игровом чате"],
+      purchased: playerData?.upgrades?.includes("Порядок умений") || false,
+      type: "permanent",
+      category: "premium"
+    },
     {
       id: SPELL_BOOK_PRODUCT_ID,
       name: "📖 Книга заклинаний",
