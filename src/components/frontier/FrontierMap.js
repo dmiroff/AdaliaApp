@@ -363,6 +363,11 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
       {showRoutes&&next&&<circle cx={next[0]} cy={next[1]} r="11" fill="#ffd88a66" stroke="#fff4c7"
         strokeWidth="2" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}
       {(strategy?.sectors||[]).flatMap(s=>{const cell=grid.sectors.find(c=>c.id===s.id);return cell?(s.features||[]).map((f,i)=><text key={s.id+':'+i} x={cell.label[0]+i*13} y={cell.label[1]} fontSize="16" pointerEvents="none"><title>{f.name}{f.sealed?' · запечатано':''}</title>{featureSymbols[f.kind]?.symbol||'•'}</text>):[];})}
+      {(strategy?.landmarks?.catalogue||[]).map(site=>{const cell=grid.sectors.find(c=>c.id===site.sector_id);if(!cell)return null;
+        return <g key={site.sector_id} pointerEvents="none"><title>{site.name} · {site.description}</title>
+          <circle cx={cell.label[0]} cy={cell.label[1]} r="10" fill={site.color||'#f0cd89'} stroke="#1c2930" strokeWidth="1.5"/>
+          <text x={cell.label[0]} y={cell.label[1]+4} fontSize="12" fontWeight="700" textAnchor="middle" fill="#172630">{site.number}</text>
+        </g>;})}
       {(strategy?.bases||[]).map(base=><g key={base.guild_id} pointerEvents="none"><rect x={base.x-8} y={base.y-8} width="16" height="16" rx="2" fill={ownerColour(base.guild_id,strategy)} stroke="#fff3cf" strokeWidth="2"/><title>{base.name}</title></g>)}
       {markers.map(marker=>{
         const at=positions.get(marker.at);if(!at)return null;

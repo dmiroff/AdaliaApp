@@ -3,6 +3,7 @@ import {Alert,Button,Form,Modal} from 'react-bootstrap';
 import api from '../../http/apiClient';
 import FrontierBattleReport from './FrontierBattleReport';
 import FrontierMap from './FrontierMap';
+import FrontierLandmarks,{LandmarkCard} from './FrontierLandmarks';
 import {locationName} from './FrontierOperations';
 import FrontierEconomy from './FrontierEconomy';
 import FrontierSectorActions,{canReinforceSector,marchActions as actions} from './FrontierSectorActions';
@@ -205,12 +206,15 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   if(!sector)return null;
   const neighbours=ownSectors.filter(s=>adjacent.includes(s.id)&&!(data.roads||[]).includes([sector,s.id].sort().join('|')));
   const roadTarget=neighbours.some(s=>s.id===roadTo)?roadTo:'';
+  const ownedLandmark=data.landmarks?.owned?.find(site=>site.sector_id===sector);
+  const landmark=ownedLandmark||data.landmarks?.catalogue?.find(site=>site.sector_id===sector);
   return <FrontierSectorActions key={sector} data={data} sectorId={sector} sector={selected} guildName={guild}
     armies={stationary.filter(a=>Object.values(a.units||{}).some(count=>count>0))} armyId={army}
     onArmy={setArmy} onInspectArmy={openArmy} order={order} disabled={busy||!!pending}
     onFormArmy={()=>{setFormFromMap(true);setTab('armies');}} onClose={()=>selectSector('')}
     requestedAction={sectorFocus?.sector===sector?sectorFocus:null}
     formatTime={when} formatArmy={locationName}>
+    {landmark&&<LandmarkCard site={landmark} owned={!!ownedLandmark} clock={data.clock} active={!!ownedLandmark&&landmark.available&&data.landmarks.active.includes(landmark.type)} selected={data.landmarks.selected.includes(landmark.type)}/>}
     {Object.values(selected?.daily||{}).some(amount=>amount>0)&&<p className="frontier-sector-yield">
       <strong>Добыча за сутки</strong> <Cargo values={selected.daily}/>
     </p>}
@@ -294,7 +298,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     <IncomingAttacks data={data} guildName={guild} onOpen={openIncoming}/>
     <div className="frontier-command-tabs">
       {[
-        ['map','Карта и разведка'],['armies','Армии'],['supply','Поставки и торговля'],
+        ['map','Карта и разведка'],['armies','Армии'],...(data.landmarks?[['landmarks','Особые клетки']]:[]),['supply','Поставки и торговля'],
         ['wars','Войны и договоры'],['treasury','Казна'],['journal','Донесения']
       ].map(([id,title])=><button type="button" key={id} aria-pressed={tab===id}
         onClick={()=>{setTab(id);setMapArmy('');setSectorFocus(null);if(id!=='armies')setFormFromMap(false);setResource('food');setAmount('');}}>{title}</button>)}
@@ -306,6 +310,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     activeArmy={army} focusArmy={mapArmy} focusSector={sectorFocus} onArmy={data?.available?openArmy:null}
     battle={latestBattle} onReport={viewReport}/>}
   {data?.available&&<>
+  {tab==='landmarks'&&<FrontierLandmarks data={data} order={order} disabled={busy||!!pending}/>}
   {tab==='armies'&&<>
    <h3 ref={armyHeading} className="frontier-army-heading" tabIndex={-1}>Отряды гильдии</h3>
    {armies.length ? <ul className="frontier-army-list">
