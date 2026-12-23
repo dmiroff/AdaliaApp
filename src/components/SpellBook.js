@@ -1,17 +1,18 @@
 import React,{useEffect,useState} from 'react';
 import api from '../http/apiClient';
-import {spellElement,groupOrder,moveSpell} from '../utils/spellBook';
+import {spellElement,groupOrder,moveSpell,preparedSpellBook} from '../utils/spellBook';
 import SpellLoadouts from './SpellLoadouts';
 import SpellSortList from './SpellSortList';
 import './SpellBook.css';
 
 export default function SpellBook({spells={},onSaved,renderSpell}) {
- const [book,setBook]=useState(spells),[order,setOrder]=useState(Object.keys(spells)),[saved,setSaved]=useState(Object.keys(spells));
+ const initial=preparedSpellBook(spells);
+ const [book,setBook]=useState(initial),[order,setOrder]=useState(Object.keys(initial)),[saved,setSaved]=useState(Object.keys(initial));
  const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [showLoadouts,setShowLoadouts]=useState(false);
  const [loadoutsBusy,setLoadoutsBusy]=useState(false);
  const locked=busy||loadoutsBusy;
- const accept=data=>{setBook(data.prepared_magic||{});const keys=data.order||Object.keys(data.prepared_magic||{});setOrder(keys);setSaved(keys);setReady(true);};
+ const accept=data=>{const prepared=preparedSpellBook(data.prepared_magic);setBook(prepared);const keys=Array.isArray(data.order) ? data.order : Object.keys(prepared);setOrder(keys);setSaved(keys);setReady(true);};
  useEffect(()=>{
   const controller=new AbortController();
   api.get('/player/spells',{signal:controller.signal}).then(response=>{if(!controller.signal.aborted)accept(response.data);}).catch(e=>{if(!controller.signal.aborted)setError('Не удалось загрузить порядок заклинаний. Нажмите «Обновить список».');});

@@ -1,3 +1,4 @@
+import {talentEffectText} from '../utils/talentPresentation';
 import React, {useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {Alert, Badge, Button, Form, Spinner, Tab, Tabs} from 'react-bootstrap';
@@ -70,7 +71,7 @@ export default function T3Builder() {
           {dirty && <p className="t3-builder__hint">Выбор ещё не сохранён. Перед боем нажмите «Сохранить таланты».</p>}
           <div className="t3-builder__talents">{talentRows.map(row => <article key={row.name} className={`t3-builder__talent ${counts[row.name] ? 'is-selected' : ''}`}>
             <div className="t3-builder__row"><h3>{row.name}</h3><div className="t3-builder__counter"><Button size="sm" aria-label={`Убрать ${row.name}`} disabled={blocked || !counts[row.name]} onClick={() => remove(row.name)}>−</Button><output aria-label={`Количество: ${row.name}`}>{counts[row.name] || 0}</output><Button size="sm" aria-label={`Добавить ${row.name}`} disabled={blocked || draft.length >= data.talent_budget || !canAddTalent(row, counts[row.name] || 0, savedCounts[row.name] || 0)} onClick={() => add(row)}>+</Button></div></div>
-            <p>{row.description}</p><small>{talentRequirements(row.requirements) || 'Без дополнительных требований'} · максимум {row.max_count}</small>
+            <p>{talentEffectText(row.description)}</p><small>{talentRequirements(row.requirements) || 'Без дополнительных требований'} · максимум {row.max_count}</small>
           </article>)}</div>
           {!talentRows.length && <p>Подходящих талантов не найдено.</p>}
         </Tab>

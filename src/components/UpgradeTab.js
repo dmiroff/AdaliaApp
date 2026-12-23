@@ -10,6 +10,7 @@ import apiClient, {
 } from "../http/apiClient";
 import { fetchBirzhaRate } from "../http/birzha";
 import { talents_dict } from "../utils/Helpers";
+import { talentEffectText, talentRequirements } from "../utils/talentPresentation";
 
 // Константы для выбора знака (можно вынести в отдельный файл)
 const MAGIC_ELEMENTS = [
@@ -781,7 +782,8 @@ const UpgradeTab = observer(({ playerData, setPlayerData, canUpgrade }) => {
     
     return (
       <div className="mt-3">
-        {talentData.effects && <div className="mb-3" style={{ whiteSpace: "pre-line" }}>{talentData.effects}</div>}
+        {talentData.effects && <div className="mb-3" style={{ whiteSpace: "pre-line" }}>{talentEffectText(talentData.effects)}</div>}
+        {talentRequirements(talentData.requirements) && <p className="fantasy-text-muted">Требования: {talentRequirements(talentData.requirements)}</p>}
         {!isMagicStudy && (
           <>
             {talentData.take_times > 1 && (

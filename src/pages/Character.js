@@ -18,6 +18,8 @@ import {
 } from "../utils/descriptions";
 import UpgradeTab from "../components/UpgradeTab";
 import {abilityDescription, abilityRows, abilityTitle, visibleAbilities} from '../utils/abilityPresentation';
+import {talentDefinition, talentEffectText, talentEntries, talentRequirements} from '../utils/talentPresentation';
+import {spellRows, spellDescription} from '../utils/spellPresentation';
 import api from '../http/apiClient';
 import ParameterDetails from "../components/ParameterDetails";
 import CharacterQuestJournal from "../components/CharacterQuestJournal";
@@ -314,8 +316,8 @@ const Character = observer(() => {
       },
       Таланты: {
         type: "Таланты",
-        displayType: "cards",
-        data: arrToCountedDict(playerData.talents),
+        displayType: "talentCards",
+        data: talentEntries(playerData.talents, playerData.inactive_talents),
       },
       Умения: {
         type: "Умения",
@@ -392,35 +394,43 @@ const Character = observer(() => {
   };
 
   const MagicCard = ({ spellKey, spellData }) => {
-    const description = getDescription("Магия", spellKey);
+    const description = spellDescription(spellData, playerData);
     return (
       <Col xs={12} sm={6} md={4} lg={3} className="mb-3">
-        <OverlayTrigger
-          placement="top"
-          delay={{ show: 250, hide: 400 }}
-          overlay={renderTooltip(description)}
-        >
-          <Card className="h-100 fantasy-card">
-            <Card.Header className="fantasy-card-header fantasy-card-header-magic">
-              <h6 className="mb-0">{spellData?.name || getTranslation(spellKey)}</h6>
-            </Card.Header>
-            <Card.Body>
-              {Object.entries(spellData || {}).map(([key, value]) => {
-                if (key === "name") return null;
-                return (
-                  <div key={key} className="fantasy-stat-row">
-                    <span className="fantasy-text-muted">{getTranslation(key)}:</span>
-                    <span className="fantasy-text-bold text-muted">
-                      {Array.isArray(value) && (key === "influencing" || key === "влияющие")
-                        ? translateArray(value).join(", ")
-                        : prepareDataValues(value, key)}
-                    </span>
-                  </div>
-                );
-              })}
-            </Card.Body>
-          </Card>
-        </OverlayTrigger>
+        <Card className="h-100 fantasy-card">
+          <Card.Header className="fantasy-card-header fantasy-card-header-magic">
+            <h6 className="mb-0">{spellData?.name || spellKey}</h6>
+          </Card.Header>
+          <Card.Body>
+            {description && <p>{description}</p>}
+            {spellRows(spellData, playerData).map(([label, amount]) => (
+              <div key={label + amount} className="fantasy-stat-row">
+                <span className="fantasy-text-muted">{label}:</span>
+                <span className="fantasy-text-bold">{amount}</span>
+              </div>
+            ))}
+          </Card.Body>
+        </Card>
+      </Col>
+    );
+  };
+
+  const TalentCard = ({ row }) => {
+    const data = talentDefinition(row.name, playerData.talent_details);
+    const requirements = talentRequirements(data.requirements);
+    return (
+      <Col xs={12} sm={6} md={4} lg={3} className="mb-3">
+        <Card className="h-100 fantasy-card">
+          <Card.Header className="fantasy-card-header fantasy-card-header-warning">
+            <h6 className="mb-0">{row.name} <Badge className="ms-2">x{row.active + row.inactive}</Badge></h6>
+          </Card.Header>
+          <Card.Body>
+            <p style={{whiteSpace: 'pre-line'}}>{talentEffectText(data.effects) || 'Описание таланта пока недоступно.'}</p>
+            {row.inactive > 0 && <p>Действует: {row.active} · Неактивно: {row.inactive}</p>}
+            {requirements && <p className="fantasy-text-muted">Требования: {requirements}</p>}
+            {data.take_times != null && <small>Максимум рангов: {data.take_times}</small>}
+          </Card.Body>
+        </Card>
       </Col>
     );
   };
@@ -525,6 +535,8 @@ const Character = observer(() => {
             </Row>
           </>
         );
+      case "talentCards":
+        return <Row>{categoryData.data.map(row => <TalentCard key={row.name} row={row}/>)}</Row>;
       case "cards":
         return (
           <Row>

@@ -9,6 +9,7 @@ const labels = {
     duration: 'Длительность',
     chance: 'Шанс срабатывания',
     attack: 'Бонус к броску атаки',
+    additional_attack: 'Дополнительная точность',
     attack_cost: 'Изменение стоимости атаки',
     add_damage_multiplicator: 'Множитель дополнительного урона',
     damage_multiplicator: 'Множитель урона',

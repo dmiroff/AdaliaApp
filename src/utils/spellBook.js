@@ -6,7 +6,20 @@ export const ELEMENTS = [
  ['stone','🪨 Камень'],['power','👑 Власть'],['sound','🎵 Звук'],['life','🌿 Жизнь'],
  ['light','☀️ Свет'],['dark','🌑 Тьма'],['death','💀 Смерть'],['other','Прочее'],
 ];
-export const spellElement = spell => ELEMENTS.some(([key])=>key===spell?.damage_type) ? spell.damage_type : 'other';
+export function preparedSpellBook(value) {
+ if (typeof value === 'string') {
+   try { value = JSON.parse(value); } catch { return {}; }
+ }
+ return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+export const spellElement = spell => {
+ const sign = spell?.associated_skills?.[0];
+ const school = typeof sign === 'string' && sign.startsWith('sign_') ? sign.slice(5) : '';
+ if (ELEMENTS.some(([key])=>key===school)) return school;
+ const damage = spell?.damage_type || spell?.effects?.damage_type;
+ const element = damage === 'bludge' ? 'stone' : damage;
+ return ELEMENTS.some(([key])=>key===element) ? element : 'other';
+};
 export const elementName = key => ELEMENTS.find(([id])=>id===key)?.[1] || 'Прочее';
 export const groupOrder = (order,spells) => [...order].sort((a,b)=>ELEMENTS.findIndex(([key])=>key===spellElement(spells[a]))-ELEMENTS.findIndex(([key])=>key===spellElement(spells[b])));
 export function moveSpell(order,key,target) {
