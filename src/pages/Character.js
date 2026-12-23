@@ -17,7 +17,7 @@ import {
   keyMappingDict,
 } from "../utils/descriptions";
 import UpgradeTab from "../components/UpgradeTab";
-import {abilityRows} from '../utils/abilityPresentation';
+import {abilityDescription, abilityRows, visibleAbilities} from '../utils/abilityPresentation';
 import ParameterDetails from "../components/ParameterDetails";
 import CharacterQuestJournal from "../components/CharacterQuestJournal";
 import GetDataById from "../http/GetData";
@@ -303,7 +303,7 @@ const Character = observer(() => {
       Умения: {
         type: "Умения",
         displayType: "abilityCards",
-        data: playerData.abilities || {},
+        data: visibleAbilities(playerData.abilities),
       },
       Эффекты: {
         type: "Эффекты",
@@ -411,7 +411,7 @@ const Character = observer(() => {
   const AbilityCard = ({ abilityKey, abilityData }) => {
     const description = abilityKey === 'Удар вампира'
       ? getDescription("Умения", abilityKey)
-      : abilityData?.description || getDescription("Умения", abilityKey);
+      : abilityDescription(abilityData, getDescription("Умения", abilityKey));
     return (
       <Col xs={12} sm={6} md={4} lg={3} className="mb-3">
         <Card className="h-100 fantasy-card">
