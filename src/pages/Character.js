@@ -17,7 +17,8 @@ import {
   keyMappingDict,
 } from "../utils/descriptions";
 import UpgradeTab from "../components/UpgradeTab";
-import {abilityDescription, abilityRows, visibleAbilities} from '../utils/abilityPresentation';
+import {abilityDescription, abilityRows, abilityTitle, visibleAbilities} from '../utils/abilityPresentation';
+import api from '../http/apiClient';
 import ParameterDetails from "../components/ParameterDetails";
 import CharacterQuestJournal from "../components/CharacterQuestJournal";
 import GetDataById from "../http/GetData";
@@ -96,6 +97,7 @@ const Character = observer(() => {
 
   const [playerData, setPlayerData] = useState(null);
   const [showAbilityOrder, setShowAbilityOrder] = useState(false);
+  const [signDescriptions, setSignDescriptions] = useState({});
   const experienceMode = user.player_data?.experience_display_mode || playerData?.experience_display_mode || "numbers";
   const experienceText = formatExperienceProgress(playerData?.experience, playerData?.experience_next_level, experienceMode);
   const activeSection = Object.keys(sectionHashes).find(section => sectionHashes[section] === hash) || 'Параметры';
@@ -106,6 +108,21 @@ const Character = observer(() => {
   const [delay, setDelay] = useState(false);
   const [useBlueTheme, setUseBlueTheme] = useState(true);
   const [canUpgrade, setCanUpgrade] = useState(false);
+
+  const needsSignDescriptions = Object.values(playerData?.abilities || {}).some(
+    ability => ability?.type === 'sign_technique' && !ability.description);
+  useEffect(() => {
+    if (activeSection !== 'Умения' || !needsSignDescriptions) return;
+    const controller = new AbortController();
+    api.get('/sign-techniques', { signal: controller.signal }).then(({ data }) => {
+      if (!controller.signal.aborted) {
+        setSignDescriptions(Object.fromEntries((data?.techniques || []).flatMap(row =>
+          [[row.id, row.description], [row.name, row.description]])));
+      }
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [activeSection, needsSignDescriptions, user_id]);
+
 
   // Синхронизация загруженных данных с локальным стейтом и store
   useEffect(() => {
@@ -409,18 +426,21 @@ const Character = observer(() => {
   };
 
   const AbilityCard = ({ abilityKey, abilityData }) => {
+    const fallback = abilitiesDescDict[abilityKey] || '';
+    const signDescription = abilityData?.type === 'sign_technique' &&
+      (signDescriptions[abilityData.technique_id] || signDescriptions[abilityKey]);
     const description = abilityKey === 'Удар вампира'
-      ? getDescription("Умения", abilityKey)
-      : abilityDescription(abilityData, getDescription("Умения", abilityKey));
+      ? fallback
+      : abilityDescription(abilityData, signDescription || fallback);
     return (
       <Col xs={12} sm={6} md={4} lg={3} className="mb-3">
         <Card className="h-100 fantasy-card">
           <Card.Body>
             <details className="ability-details">
-              <summary><h6>{abilityData?.name || getTranslation(abilityKey)}</h6><span>Описание и эффекты</span></summary>
-              {description && !description.startsWith("Описание для этого элемента пока") && <p>{description}</p>}
+              <summary><h6>{abilityTitle(abilityKey, abilityData)}</h6><span>Описание и эффекты</span></summary>
+              {description && <p>{description}</p>}
               {abilityRows(abilityData || {}).filter(([key]) => key !== 'Описание').map(([key, value]) => (
-                <div key={key} className="fantasy-stat-row"><span className="fantasy-text-muted">{key}:</span><span className="fantasy-text-bold">{value}</span></div>
+                <div key={key + value} className="fantasy-stat-row"><span className="fantasy-text-muted">{key}:</span><span className="fantasy-text-bold">{value}</span></div>
               ))}
             </details>
           </Card.Body>

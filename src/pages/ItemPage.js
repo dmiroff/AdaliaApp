@@ -4,6 +4,8 @@ import { Container, Image, Button, Modal, Badge } from "react-bootstrap";
 import { useLocation, useNavigate } from "react-router-dom";
 import { GetItemById } from "../http/GetData";
 import { dict_translator, abilities_descriptions } from "../utils/Helpers";
+import { abilitiesDescDict } from "../utils/descriptions";
+import { abilityDescription, abilityRows, abilityTitle, visibleAbilities } from "../utils/abilityPresentation";
 import exampleImage from "../assets/Images/WIP.webp";
 import { Spinner } from "react-bootstrap";
 import { Context } from "../index";
@@ -233,20 +235,19 @@ const Item = () => {
           !["Image", "gender", "number", "suffix", "name", "type", "value", "is_equipped", "is_equippable"].includes(key)) {
         
         if (key === "ability") {
-          const keysArr = Object.keys(value);
-          return keysArr.map(abilityKey => {
-            if (abilities_descriptions[abilityKey]) {
-              return (
-                <div key={abilityKey} className="stat-item ability-item">
-                  <span className="stat-label fantasy-text-primary">⚡ Способность:</span>
-                  <span className="stat-value fantasy-text-dark">
-                    {abilities_descriptions[abilityKey]}
-                  </span>
-                </div>
-              );
-            }
-            return null;
-          }).filter(Boolean);
+          return Object.entries(visibleAbilities(value)).map(([abilityKey, ability]) => {
+            const description = abilityDescription(ability, abilitiesDescDict[abilityKey] || abilities_descriptions[abilityKey]);
+            const details = abilityRows(ability).filter(([label]) => label !== 'Описание');
+            return (
+              <div key={abilityKey} className="stat-item ability-item">
+                <span className="stat-label fantasy-text-primary">⚡ {abilityTitle(abilityKey, ability)}</span>
+                <span className="stat-value fantasy-text-dark">
+                  {description && <span>{description}</span>}
+                  {details.map(([label, amount]) => <span key={label + amount} className="d-block">{label}: {amount}</span>)}
+                </span>
+              </div>
+            );
+          });
         } else {
           const translatedKey = dict_translator[key] || key;
           const translatedValue = key === "lightning_resistance"
