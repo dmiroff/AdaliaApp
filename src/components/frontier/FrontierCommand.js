@@ -296,6 +296,23 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   {!data&&!error&&<p role="status">Собираем донесения…</p>}{data?.available===false&&<p className="frontier-note" role="status">{data.reason}</p>}
   {data?.available&&<>
     <IncomingAttacks data={data} guildName={guild} onOpen={openIncoming}/>
+    {polygon && data.field_attendance?.length > 0 && <section className="frontier-incoming" aria-label="Явка героев">
+      <h3>Явка героев на полигоне</h3>
+      <p>Проверяем условия ручного боя. Сам бой на полигоне рассчитывается автоматически.</p>
+      <ul>{data.field_attendance.map(attack => {
+        const label = attack.joined ? 'Отменить участие' : 'Записаться на бой';
+        return <li key={attack.id} className="frontier-incoming-attack">
+          <div>
+            <h4>{attackTitles[attack.action]} · {attack.sector}</h4>
+            <p>{attack.side === 'attacker' ? 'Атака' : 'Защита'} · Записались {attack.count}</p>
+            <p>До {attackTime(attack.attack_at)}</p>
+          </div>
+          <Button disabled={busy || !!pending} onClick={() => order('field_attendance', {
+            attack_id: attack.id, announced_at: attack.announced_at, join: !attack.joined
+          }, label, attack.sector + ' · ' + attackTime(attack.attack_at))}>{label}</Button>
+        </li>;
+      })}</ul>
+    </section>}
     <div className="frontier-command-tabs">
       {[
         ['map','Карта и разведка'],['armies','Армии'],...(data.landmarks?[['landmarks','Особые клетки']]:[]),['supply','Поставки и торговля'],

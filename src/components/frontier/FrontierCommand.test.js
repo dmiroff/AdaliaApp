@@ -432,3 +432,23 @@ test('production strategy requires authenticated server availability and keeps m
   expect(api.post).not.toHaveBeenCalled();
  }finally{Object.defineProperty(window,'location',{configurable:true,value:previous});}
 });
+
+test('polygon attendance uses the current warning and lets the player withdraw', async () => {
+  const submit = jest.fn().mockResolvedValue({data:{message:'Готово'}});
+  const attack = {id:'o1', action:'capture', sector:'Л050', side:'attacker', count:0,
+    announced_at:fixture.clock, attack_at:fixture.clock+600, joined:false};
+  const show = joined => act(async () => root.render(<FrontierCommand polygon={{
+    id:'test', submit, data:{...fixture,field_attendance:[{...attack,joined}]}
+  }}/>));
+  await show(false);
+  await click('Записаться на бой');
+  await click('Подтвердить приказ');
+  await waitForDialogExit();
+  await show(true);
+  await click('Отменить участие');
+  await click('Подтвердить приказ');
+  expect(submit.mock.calls.map(([request])=>request.args)).toEqual([true,false].map(join=>({
+    attack_id:'o1',announced_at:fixture.clock,join
+  })));
+  expect(api.post).not.toHaveBeenCalled();
+});

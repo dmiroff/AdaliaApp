@@ -62,6 +62,12 @@ export default function FrontierBattleReport({report, guildId, onHide}) {
       <Modal.Title>{title ? `${title} · ${report.sector}` : `Автобой ${report?.sector || ''}`}</Modal.Title>
     </Modal.Header>
     <Modal.Body>
+      {report?.attendance && <p>
+        Явка на полигоне · Атака {report.attendance.attacker.length}, защита {report.attendance.defender.length}.
+        {report.attendance.mode === 'manual'
+          ? ' Условия ручного боя выполнены. Общий уровень войск ' + report.attendance.army_level + '.'
+          : ' Условия автобоя.'}
+      </p>}
       {result ? <>
         <p className="frontier-battle-outcome"><strong>{cancelled ? 'Бой отменён.' : result.winner === 1 ? 'Победили атакующие.' :
           result.winner === 2 ? 'Победили защитники.' : 'Ничья.'}</strong>
