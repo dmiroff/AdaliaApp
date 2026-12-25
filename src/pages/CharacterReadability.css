@@ -201,3 +201,45 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.quest-progress-track {
+  height: 8px;
+  margin: 6px 0 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #d6c6a9;
+}
+.quest-progress-track span {
+  display: block;
+  height: 100%;
+  transform-origin: left center;
+  background: #536f43;
+}
+.quest-reward {
+  padding: 0 14px;
+  margin-bottom: 12px;
+  border: 1px solid #aa874d;
+  border-radius: 10px;
+  background: #fff3d4;
+  color: #47351d;
+  overflow-wrap: anywhere;
+}
+.quest-reward summary {
+  padding: 12px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.quest-reward ul { padding-left: 1.25rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .quest-progress-track span { transition: transform 440ms ease-out; }
+  @starting-style {
+    .quest-progress-track span { transform: scaleX(0); }
+  }
+  .quest-reward[open] ul, .character-quest-objective {
+    animation: quest-reveal 220ms ease-out;
+  }
+  @keyframes quest-reveal {
+    from { opacity: 0; transform: translateY(-5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}

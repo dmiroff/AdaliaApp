@@ -61,3 +61,11 @@
   user-select: none;
 }
 .spell-book-drag-handle:active { cursor: grabbing; background: #eadebf; }
+
+.spell-book-grid { position: relative; }
+.spell-book-card--target {
+  position: relative;
+  z-index: 1;
+  background: #fff3d5;
+  box-shadow: 0 4px 12px #5035152b;
+}

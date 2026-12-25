@@ -85,6 +85,9 @@ test('a saved set takes the visible order, can be dragged, and reports skipped s
   const dataTransfer = { setData: jest.fn() };
   fireEvent.dragStart(first, { dataTransfer });
   fireEvent.dragOver(second, { dataTransfer });
+  expect(first.style.order).toBe('1');
+  expect(second.style.order).toBe('0');
+  expect(panel.getByRole('button', { name: 'Сохранить изменения' })).toBeDisabled();
   fireEvent.drop(second, { dataTransfer });
   expect(panel.getByLabelText('Позиция: Огонь')).toHaveValue('1');
   fireEvent.click(panel.getByRole('button', { name: 'Сохранить изменения' }));

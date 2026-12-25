@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import CharacterQuestJournal from './CharacterQuestJournal';
 import InteractiveMap from './InteractiveMap';
@@ -107,4 +107,25 @@ test('opening a quest destination selects its region as soon as the world map lo
   } finally {
     global.fetch = previous;
   }
+});
+
+test('the journal advances from a server update and retains a collapsed reward', async () => {
+  const quest = {id:'task:1', group:'Поручения', title:'Запас стрел', objective:'Собрать стрелы.',
+    progress:{current:1, required:3}};
+  const reward = {id:'receipt:1', title:quest.title, lines:['Монеты ×500', 'Опыт +300']};
+  apiClient.get.mockResolvedValueOnce({data:{quests:[quest]}})
+    .mockResolvedValueOnce({data:{quests:[{...quest, objective:'Сдать стрелы.', progress:{current:3, required:3}}]}})
+    .mockResolvedValue({data:{quests:[], rewards:[reward]}});
+  render(<MemoryRouter><CharacterQuestJournal /></MemoryRouter>);
+  expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow','1');
+  fireEvent.focus(window);
+  await screen.findByText('Сдать стрелы.');
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','3');
+  fireEvent.focus(window);
+  const title = await screen.findByText(/Награда получена/);
+  expect(screen.getByText('Опыт +300')).toBeVisible();
+  fireEvent.click(title);
+  fireEvent.focus(window);
+  await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(4));
+  expect(title.closest('details').open).toBe(false);
 });
