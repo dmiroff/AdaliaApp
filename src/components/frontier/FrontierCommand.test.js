@@ -155,7 +155,7 @@ test('incoming attacks show Moscow time, known troops and an actionable unscoute
   armies:[{id:'a1',name:'Резерв',at:'base:0',status:'idle',units:{39:10}}],
   incoming_attacks:[
    {id:'siege',action:'siege',label:'Твердыня',sector:'Л051',defender_guild_id:0,attacker_guild_id:null,attack_at:attackAt+3600,troops:null},
-   {id:'raid',action:'raid_base',label:'Поселение',sector:'Л050',defender_guild_id:0,attacker_guild_id:1,attack_at:attackAt,troops:37}
+   {id:'raid',action:'raid_base',label:'Поселение',sector:'Л050',defender_guild_id:0,attacker_guild_id:1,attack_at:attackAt,troops:37,defenders_joined:2}
   ]};
  api.get.mockResolvedValue({data:ready});
  await render();
@@ -165,6 +165,8 @@ test('incoming attacks show Moscow time, known troops and an actionable unscoute
  expect(raid.textContent).toContain('Поселение (Л050)');
  expect(raid.textContent).toContain('Нападающие: Соседи');
  expect(raid.textContent).toContain('Бойцов: 37');
+ expect(raid.textContent).toContain('Записались на защиту · 2');
+ expect(raid.textContent).toContain('Осталось 30 мин');
  expect(raid.querySelector('time').textContent).toContain('11:30:00 МСК');
  expect(raid.querySelector('time').dateTime).toBe('2026-12-20T08:30:00.000Z');
  expect(siege.textContent).toContain('Осада замка');

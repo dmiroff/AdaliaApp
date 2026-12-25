@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import CharacterQuestJournal from './CharacterQuestJournal';
+import InteractiveMap from './InteractiveMap';
 import apiClient from '../http/apiClient';
 import GetDataById from '../http/GetData';
 import { Context } from '../index';
@@ -20,6 +21,8 @@ test('several ongoing quests are displayed together with their own objectives an
   apiClient.get.mockResolvedValue({data:{quests:[
     {id:'task:7', group:'Поручения', title:'Запас стрел', objective:'Принесите стрелы.',
       progress:{current:3, required:10}, materials:[{id:'2', name:'Стрела', current:3, required:10}]},
+    {id:'task:1401', group:'Поручения', title:'Лекарство не дошло', objective:'Найти посыльного.',
+      destination:{id:'Wild_lands_coast', name:'Побережье Лунного пляжа'}},
     {id:'story:P03', group:'Истории', title:'История ремесленника', objective:'Вернитесь в лагерь.'},
     {id:'story:T3_Q63', group:'Испытания Т3', title:'Круг без трона', objective:'Финальное испытание.',
       progress:{current:1, required:2}},
@@ -27,6 +30,9 @@ test('several ongoing quests are displayed together with their own objectives an
   render(<MemoryRouter><CharacterQuestJournal /></MemoryRouter>);
   expect(await screen.findByText('Круг без трона')).toBeInTheDocument();
   expect(screen.getByText('Запас стрел')).toBeInTheDocument();
+  expect(screen.getByText(/Не хватает 7/)).toBeInTheDocument();
+  const destination = screen.getByRole('link', {name:/Побережье Лунного пляжа/});
+  expect(destination.getAttribute('href')).toContain('/map?view=world&place=Wild_lands_coast');
   expect(screen.getByText('История ремесленника')).toBeInTheDocument();
   expect(screen.getByText('1 / 2')).toBeInTheDocument();
   expect(screen.getByRole('link', {name:'К игре'})).toHaveAttribute('href', '/play-draft');
@@ -86,4 +92,19 @@ test('changing experience display in the settings updates the character profile 
   mount();
   expect(await screen.findByText('💡 Опыт: 80,465%')).toBeInTheDocument();
   expect((await screen.findByRole('combobox', { name: 'Отображение опыта' })).value).toBe('percent');
+});
+
+test('opening a quest destination selects its region as soon as the world map loads', async () => {
+  const previous = global.fetch;
+  global.fetch = jest.fn().mockResolvedValue({ok:true, text:async()=>'<svg width="1200" height="800"></svg>'});
+  GetDataById.mockResolvedValue({data:{dungeons:{}}});
+  try {
+    render(<Context.Provider value={{user:{setPlayer:jest.fn()}}}>
+      <InteractiveMap place="Wild_lands_coast" label="Побережье Лунного пляжа"/>
+    </Context.Provider>);
+    expect(await screen.findByText('Цель задания · Побережье Лунного пляжа')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('Побережье');
+  } finally {
+    global.fetch = previous;
+  }
 });

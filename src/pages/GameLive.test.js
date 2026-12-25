@@ -110,6 +110,19 @@ test('class actions update HP, AP and slots even when the last text report is ol
     expect(vitals).toContain('1234/3000');expect(vitals).toContain('24 ОД');expect(vitals).toContain('7 ОЗ');
     expect(vitals).not.toContain('28 ОД');expect(vitals).not.toContain('9000/9000');
 });
+test('the trial panel follows the live fighter and disappears after combat', async()=>{
+    const trial = ['Голоса по местам', 'Финальное испытание', 'Исполнено 2 из 3', 'Лекарь · Полезное лечение'];
+    jest.useFakeTimers();
+    try {
+        await mount({trial});
+        expect(container.querySelector('.game-trial').textContent).toContain('Лекарь · Полезное лечение');
+        api.get.mockResolvedValue({data:{messages:[], player:{name:'Тестер',in_fight:false,combat:{trial}}}});
+        await act(async()=>jest.advanceTimersByTime(5000));
+        expect(container.querySelector('.game-trial')).toBeNull();
+    } finally {
+        jest.useRealTimers();
+    }
+});
 test('zero health, AP and slots remain zero',async()=>{
     await mount({current_health:0,max_health:3000,current_action_points:0,active_magic_slots:0});
     const vitals=container.querySelector('.game-current-vitals').textContent;

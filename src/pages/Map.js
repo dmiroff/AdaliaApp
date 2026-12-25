@@ -37,7 +37,7 @@ const Map = observer(() => {
               <RegionButton type="button" key={id} aria-pressed={region===id} onClick={() => setParams({view:id})}>{title}</RegionButton>)}
           </nav>
           {region==='westlands' && (enabled ? <FrontierCommand enabled={enabled}/> : <FrontierMap/>)}
-          {region==='world' && <InteractiveMap/>}
+          {region==='world' && <InteractiveMap place={params.get('place')} label={params.get('label')}/>}
           {region==='polygon' && <FrontierPolygon/>}
         </Col>
       </Row>

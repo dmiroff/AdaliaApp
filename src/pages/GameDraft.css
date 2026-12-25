@@ -99,3 +99,8 @@
 .game-live-image-error button {border:1px solid #756443;border-radius:6px;padding:6px 10px;background:#202820;color:#eadfc6;font-size:12px;}
 
 .game-spell-grouping{display:flex;gap:8px;align-items:center;min-height:44px;flex-wrap:wrap}.game-spell-group{min-width:0}.game-spell-group h4{font-size:1rem;margin:12px 0 8px;color:inherit}.game-spell-grouping input{width:20px;height:20px}
+
+.game-trial { padding: 12px 14px; color: #f0e6cf; background: #283126; overflow-wrap: anywhere; }
+.game-trial summary { cursor: pointer; color: #f4d395; font-weight: 600; }
+.game-trial > div { max-height: 32vh; overflow-y: auto; }
+.game-trial p { margin: 6px 0 0; }

@@ -267,6 +267,10 @@ export default function GameLive({showCharacterLinks = false}){
         <div className="game-draft-health" role="progressbar" aria-label="Здоровье персонажа" aria-valuenow={Math.max(0,health)} aria-valuemin={0} aria-valuemax={maxHealth}><span style={{width:`${Math.max(0,Math.min(100,health/maxHealth*100))}%`}}/></div>
         <p className="game-draft-location">{dict_translator[player?.location] || player?.location}</p>{player?.in_fight&&<p className="game-draft-enemy">Вы в бою</p>}
       </aside><div className="game-draft-chat"><div className="game-draft-chat__heading"><span>{player?.in_fight?'Бой':'Сейчас'}</span><button className="game-history-toggle" type="button" aria-expanded={showHistory} onClick={()=>setShowHistory(value=>!value)}>{showHistory?'К текущему событию':'История сообщений'}</button></div>
+        {combat?.trial?.length > 0 && <details className="game-trial" open>
+          <summary>{combat.trial[0]} · {combat.trial[1]}</summary>
+          <div>{combat.trial.slice(2).map((line, index) => <p key={index}>{line}</p>)}</div>
+        </details>}
         {!showHistory&&<section className="game-current-state" aria-label="Текущая ситуация">
           <div className="game-current-vitals"><strong>❤️ {health}/{maxHealth}</strong>{actionPoints!==null&&<strong>🏃 {actionPoints} ОД</strong>}{combat?.active_magic_slots!=null&&<strong>🔹 {combat.active_magic_slots} ОЗ</strong>}<em>{player?.name}</em></div>
           {restLeft>0&&<p role="status">Отдых · осталось {restLeft} сек.</p>}

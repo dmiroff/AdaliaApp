@@ -5,7 +5,7 @@ import { Card, Button, ProgressBar, Badge, Modal, OverlayTrigger, Tooltip, Spinn
 import { Context } from "../index";
 import GetDataById from "../http/GetData";
 
-const InteractiveMap = observer(() => {
+const InteractiveMap = observer(({place, label}) => {
   const { user } = useContext(Context);
   const [selectedLocation, setSelectedLocation] = useState(null);
   const [showLocationModal, setShowLocationModal] = useState(false);
@@ -258,6 +258,24 @@ const InteractiveMap = observer(() => {
     }
   }, [getLocationsData]);
 
+  const findLocation = useCallback(value => {
+    const location = value.toLowerCase();
+    const id = location.includes('fargos') || location.includes('canalisation') ? 'fargos'
+      : /coast|wind|sound|power/.test(location) ? 'coast'
+      : /mountain|stone|ice|electric/.test(location) ? 'mountains'
+      : /forest|life|dark/.test(location) ? 'forest'
+      : /steppe|fire|light|death/.test(location) ? 'steppe' : null;
+    return getLocationsData().find(item => item.id === id);
+  }, [getLocationsData]);
+
+  const centerOn = useCallback(point => {
+    const rect = svgContainerRef.current.getBoundingClientRect();
+    const scale = 1.8;
+    transform.current = {scale, x: rect.width / 2 - point.position[0] * scale,
+      y: rect.height / 2 - point.position[1] * scale};
+    applyTransform();
+  }, [applyTransform]);
+
   // В useEffect для инициализации SVG, добавляем вызов resetView после загрузки
   useEffect(() => {
     if (svgContent && svgContainerRef.current && !hasInitializedSvg.current) {
@@ -273,17 +291,23 @@ const InteractiveMap = observer(() => {
           applyTransform();
           updateScaleIndicator();
           
-          // После небольшой задержки центрируем карту на нужной области
-          setTimeout(() => {
-            resetView();
-          }, 100);
+          resetView();
         }
       } catch (error) {
         console.error('Error initializing SVG:', error);
         svgContainerRef.current.innerHTML = svgContent;
       }
     }
-  }, [svgContent, resetView, enhanceSvgWithInteractivity, applyTransform]);
+  }, [loading, svgContent, resetView, enhanceSvgWithInteractivity, applyTransform]);
+
+  useEffect(() => {
+    if (!place || loading || !svgElementRef.current || !svgContent) return;
+    const point = findLocation(place);
+    if (!point) return;
+    centerOn(point);
+    setSelectedLocation(point);
+    setShowLocationModal(true);
+  }, [place, loading, svgContent, findLocation, centerOn]);
 
   // Получение данных подземелья с проверкой на null
   const getDungeonData = useCallback((dungeonName) => {
@@ -426,15 +450,9 @@ const InteractiveMap = observer(() => {
 
   const centerOnPlayer = () => {
     const location = `${playerData?.global_location || ''} ${playerData?.location || ''}`.toLowerCase();
-    const id = location.includes('fargos') || location.includes('canalisation') ? 'fargos'
-      : /coast|wind|sound|power/.test(location) ? 'coast'
-      : /mountain|stone|ice|electric/.test(location) ? 'mountains'
-      : /forest|life|dark/.test(location) ? 'forest'
-      : /steppe|fire|light|death/.test(location) ? 'steppe' : null;
-    const point = getLocationsData().find(item => item.id === id);
-    if(!point || !svgContainerRef.current) {resetView();return;}
-    const rect = svgContainerRef.current.getBoundingClientRect(), scale = 1.8;
-    transform.current = {scale,x:rect.width/2-point.position[0]*scale,y:rect.height/2-point.position[1]*scale};applyTransform();
+    const point = findLocation(location);
+    if (point) centerOn(point);
+    else resetView();
   };
 
   const handleSvgClick = useCallback((e) => {
@@ -595,6 +613,8 @@ const InteractiveMap = observer(() => {
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="fantasy-card">
+          {place && label && findLocation(place)?.id === selectedLocation.id &&
+            <p className="fantasy-text-dark"><strong>Цель задания · {label}</strong></p>}
           <p className="fantasy-text-dark">{selectedLocation.description}</p>
           <p className="small">Карта показывает регионы и прогресс подземелий. Переход выполняется обычными действиями в боте ВК.</p>
           

@@ -191,3 +191,13 @@
 .character-quest-group h4 { font-size: 1rem; margin-bottom: 5px; }
 .character-quest-group p { margin-bottom: 5px; }
 .character-quest-objective { white-space: pre-line; overflow-wrap: anywhere; }
+
+.character-quest-group .quest-destination {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #60441f;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

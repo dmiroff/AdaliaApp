@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { MAP_ROUTE } from '../utils/constants';
 import apiClient from '../http/apiClient';
 import { GAME_DRAFT_ROUTE, isGameDraftEnabled } from '../utils/gameDraftProtocol';
 
@@ -42,9 +43,18 @@ export default function CharacterQuestJournal() {
         <ul>{entries.map(quest => <li key={quest.id}>
           <h4>{quest.title}</h4>
           <p className="character-quest-objective">{quest.objective}</p>
+          {quest.destination && <Link className="quest-destination"
+            to={MAP_ROUTE + '?' + new URLSearchParams({view: 'world', place: quest.destination.id, label: quest.destination.name})}>
+            {quest.destination.name} · На карте
+          </Link>}
           {quest.progress && <p>Прогресс <strong>{quest.progress.current} / {quest.progress.required}</strong></p>}
           {quest.materials?.length > 0 && <ul aria-label="Требуемые предметы">
-            {quest.materials.map(item => <li key={item.id}>{item.name} <strong>{item.current} / {item.required}</strong></li>)}
+            {quest.materials.map(item => {
+              const missing = item.missing ?? Math.max(0, item.required - item.current);
+              return <li key={item.id}>{item.name} <strong>{item.current} / {item.required}</strong>
+                {missing > 0 ? <span> · Не хватает {missing}</span> : <span> · Собрано</span>}
+              </li>;
+            })}
           </ul>}
         </li>)}</ul>
       </section>)}

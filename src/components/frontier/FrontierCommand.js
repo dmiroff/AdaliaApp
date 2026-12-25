@@ -34,7 +34,23 @@ function NextTransition({route}){
  return <small>Следующий переход {nextSector&&`${nextSector} · `}{when(route.next)}</small>;
 }
 
-function IncomingAttacks({data,guildName,onOpen}){
+function AttackCountdown({deadline, clock, frozen}) {
+ const [seconds, setSeconds] = useState(deadline - clock);
+ useEffect(() => {
+  const start = Date.now();
+  const update = () => setSeconds(deadline - clock - Math.floor((Date.now() - start) / 1000));
+  update();
+  if (frozen) return;
+  const timer = setInterval(update, 1000);
+  return () => clearInterval(timer);
+ }, [clock, deadline, frozen]);
+ if (seconds <= 0) return <span> · Время атаки наступило</span>;
+ const hours = Math.floor(seconds / 3600);
+ const minutes = Math.floor(seconds / 60) % 60;
+ return <span> · Осталось {hours > 0 && hours + ' ч '}{minutes} мин {seconds % 60} сек</span>;
+}
+
+function IncomingAttacks({data,guildName,onOpen,polygon}){
  const attacks=Array.isArray(data.incoming_attacks)?[...data.incoming_attacks].sort((a,b)=>a.attack_at-b.attack_at):[];
  const hasBase=!data.bases||data.bases.some(base=>base.guild_id===data.guild_id);
  if(!attacks.length)return null;
@@ -42,6 +58,8 @@ function IncomingAttacks({data,guildName,onOpen}){
   <h3>Входящие нападения <span aria-live="polite">· {attacks.length}</span></h3>
   <ul>{attacks.map(attack=>{
    const sector=data.sectors?.find(s=>s.id===attack.sector);
+   const attendance = data.field_attendance?.find(row => row.id === attack.id);
+   const count = attendance?.count ?? attack.defenders_joined;
    const manualSiege=attack.action==='siege'&&attack.attacker_guild_id==null;
    const canReinforce=data.can_manage&&hasBase&&!manualSiege&&canReinforceSector(data,attack.sector,sector);
    return <li key={attack.id} className="frontier-incoming-attack">
@@ -50,7 +68,10 @@ function IncomingAttacks({data,guildName,onOpen}){
      <p>Нападающие: {attack.attacker_guild_id==null?'Местные войска':guildName(attack.attacker_guild_id)}.
       {' '}{attack.troops==null?'Численность неизвестна.':`Бойцов: ${n(attack.troops)}.`}</p>
      {attack.defender_guild_id!==data.guild_id&&<p>Защитник: {guildName(attack.defender_guild_id)}.</p>}
-     <p className="frontier-incoming-time">Начало атаки <time dateTime={new Date(attack.attack_at*1000).toISOString()}>{attackTime(attack.attack_at)}</time></p>
+     <p className="frontier-incoming-time">Начало атаки <time dateTime={new Date(attack.attack_at*1000).toISOString()}>{attackTime(attack.attack_at)}</time>
+      {Number.isFinite(data.clock) && <AttackCountdown deadline={attack.attack_at} clock={data.clock} frozen={polygon}/>}
+     </p>
+     {count != null && <p>Записались на защиту · {count}{attendance?.joined && ' · Вы участвуете'}</p>}
      {manualSiege&&<p>До начала осады войдите в Обитель замка в игре, если она доступна, чтобы участвовать в ручном бою.</p>}
      {attack.action==='siege'&&!manualSiege&&<p>Межгильдейская осада рассчитывается как автобой. Подкрепление к замку можно отправить до начала атаки.</p>}
     </div>
@@ -295,7 +316,12 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   {error&&<Alert variant="danger" role="alert">{error}</Alert>}{notice&&<Alert variant="success" role="status">{notice}</Alert>}
   {!data&&!error&&<p role="status">Собираем донесения…</p>}{data?.available===false&&<p className="frontier-note" role="status">{data.reason}</p>}
   {data?.available&&<>
-    <IncomingAttacks data={data} guildName={guild} onOpen={openIncoming}/>
+    <IncomingAttacks data={data} guildName={guild} onOpen={openIncoming} polygon={!!polygon}/>
+    {data.landmarks?.active?.length > 0 && <details className="frontier-incoming">
+      <summary>Бонусы владений · {data.landmarks.active.length}</summary>
+      <ul>{data.landmarks.owned.filter(site => data.landmarks.active.includes(site.type) && site.available)
+        .map(site => <li key={site.sector_id}><strong>{site.name} · {site.sector_id}</strong> {site.description}</li>)}</ul>
+    </details>}
     {polygon && data.field_attendance?.length > 0 && <section className="frontier-incoming" aria-label="Явка героев">
       <h3>Явка героев на полигоне</h3>
       <p>Проверяем условия ручного боя. Сам бой на полигоне рассчитывается автоматически.</p>
