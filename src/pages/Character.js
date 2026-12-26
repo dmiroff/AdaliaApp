@@ -4,6 +4,7 @@ import SpellBook from '../components/SpellBook';
 import AbilityOrder from '../components/AbilityOrder';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
 import {isPlayerEventsEnabled} from '../utils/playerEvents';
+import {helpHref} from '../utils/gameHelp';
 import { useState, useContext, useEffect, useMemo } from "react";
 import { Container, Spinner, Tabs, Tab, Card, Row, Col, Badge, OverlayTrigger, Tooltip } from "react-bootstrap";
 import { Context } from "../index";
@@ -660,6 +661,10 @@ const Character = observer(() => {
         </div>
         <progress max={playerData.max_health || 1} value={playerData.current_health || 0} aria-label="Здоровье" />
         <p>💡 Опыт: {experienceText}</p>
+        {Number.isInteger(playerData.fargos_watch_reputation) &&
+          <Link className="character-watch" to={helpHref('бестиарий')}>
+            📖 Дозор Фаргоса · Репутация {playerData.fargos_watch_reputation}
+          </Link>}
         <button type="button" className="fantasy-btn character-upgrade-link" onClick={() => selectSection('Прокачка')}>
           Развитие: {playerData.free_attribute_points || 0} атр. · {playerData.free_skill_points || 0} навыков · {playerData.free_talent_points || 0} талантов
         </button>

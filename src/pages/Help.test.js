@@ -7,6 +7,8 @@ import data from '../../public/help-data.json';
 import t3Guide from '../data/t3ClassGuide.json';
 import t3Descriptions from '../data/t3ClassDescriptions.json';
 
+jest.mock('../http/apiClient', () => ({ get: jest.fn() }));
+
 let container;
 let root;
 let originalFetch;

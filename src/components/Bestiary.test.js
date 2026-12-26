@@ -16,6 +16,7 @@ test('the catalogue keeps the search and only shows unlocked chapters', async ()
   expect(screen.queryByText('Медуза Горгона')).toBeNull();
   fireEvent.click(screen.getByText('Чёрный дракон'));
   expect(await screen.findByText('Дракон')).toBeInTheDocument();
+  expect(screen.getByAltText('Чёрный дракон')).toHaveAttribute('src', '/assets/bestiary/196.webp');
   expect(screen.getByText('Репутация 150')).toBeInTheDocument();
   expect(api.get).toHaveBeenLastCalledWith('/character/bestiary/196', expect.anything());
   fireEvent.click(screen.getByText('← К списку существ'));

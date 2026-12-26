@@ -243,3 +243,11 @@
     to { opacity: 1; transform: translateY(0); }
   }
 }
+
+.character-overview .character-watch {
+  display: inline-block;
+  margin-bottom: 12px;
+  color: #35533c;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
