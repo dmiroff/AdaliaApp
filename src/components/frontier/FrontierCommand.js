@@ -130,6 +130,24 @@ function RecentArmyMarches({events,armies,viewReport}){
  </details>;
 }
 
+function PolygonTurn({battle, order, disabled}) {
+ const {turn} = battle;
+ const play = (action, target, label) => order('field_turn', {
+   battle: battle.id, step: turn.step, action, target
+ }, label, 'Бой за ' + battle.sector + ' · Раунд ' + turn.round);
+ return <>
+   <p>Раунд {turn.round} · Ход {turn.active} · {turn.hp}/{turn.max_hp} ОЗ</p>
+   {turn.log.map((line, index) => <p key={index}>{line}</p>)}
+   {turn.your_turn ? <div className="frontier-command-actions">
+     {turn.targets.map(target => <Button key={target.id} disabled={disabled}
+       onClick={() => play('attack', target.id, 'Атаковать ' + target.name)}>
+       Атаковать {target.name} · {target.hp}/{target.max_hp} ОЗ
+     </Button>)}
+     <Button disabled={disabled} onClick={() => play('defend', undefined, 'Защищаться')}>Защищаться</Button>
+   </div> : <p>Переключите управление на гильдию этого героя, чтобы сделать ход.</p>}
+ </>;
+}
+
 export default function FrontierCommand({polygon=null,enabled=isFrontierObservationHost()}){
  const storageKey=polygon?`${key()}:${polygon.id}:${polygon.data.guild_id}`:key();
  const [liveData,setData]=useState(null),[tab,setTab]=useState('map'),[sector,setSector]=useState(''),[army,setArmy]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(false);
@@ -355,7 +373,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
         <span>Секторы <strong>{ownSectors.length}</strong></span>
         <span>Отряды <strong>{armies.length}</strong></span>
         {marchingCount>0&&<span>В походе <strong>{marchingCount}</strong></span>}
-        {data.syncing&&<span>Идёт автобой</span>}
+        {data.syncing&&<span>Готовится бой</span>}
       </div>}
     </div>
     {!polygon&&<button type="button" className="frontier-workspace-refresh" disabled={loading||busy}
@@ -373,9 +391,15 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
       <ul>{data.landmarks.owned.filter(site => data.landmarks.active.includes(site.type) && site.available)
         .map(site => <li key={site.sector_id}><strong>{site.name} · {site.sector_id}</strong> {site.description}</li>)}</ul>
     </details>}
-    {polygon && data.field_attendance?.length > 0 && <section className="frontier-incoming" aria-label="Явка героев">
-      <h3>Явка героев на полигоне</h3>
-      <p>Проверяем условия ручного боя. Сам бой на полигоне рассчитывается автоматически.</p>
+    {data.field_battles?.map(battle => <section key={battle.id} className="frontier-incoming" aria-label="Ручной бой">
+      <h3>Ручной бой · {battle.sector}</h3>
+      {battle.turn ? <PolygonTurn battle={battle} order={order} disabled={busy || !!pending}/> :
+        <p>{battle.participating ? 'Вы участвуете. Продолжите бой в игровом чате.' : 'Герои сражаются за сектор.'}</p>}
+      <Button variant="outline-secondary" onClick={()=>viewReport(battle.id)}>Отчёт о бое</Button>
+    </section>)}
+    {data.field_attendance?.length > 0 && <section className="frontier-incoming" aria-label="Явка героев">
+      <h3>Участие в бою</h3>
+      <p>Если с обеих сторон придёт хотя бы один герой, начнётся ручной бой. Иначе сразятся только армии.</p>
       <ul>{data.field_attendance.map(attack => {
         const label = attack.joined ? 'Отменить участие' : 'Записаться на бой';
         return <li key={attack.id} className="frontier-incoming-attack">
@@ -383,8 +407,9 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
             <h4>{attackTitles[attack.action]} · {attack.sector}</h4>
             <p>{attack.side === 'attacker' ? 'Атака' : 'Защита'} · Записались {attack.count}</p>
             <p>До {attackTime(attack.attack_at)}</p>
+            {!attack.joined && attack.available === false && <p>Герой сейчас занят или ранен.</p>}
           </div>
-          <Button disabled={busy || !!pending} onClick={() => order('field_attendance', {
+          <Button disabled={busy || !!pending || (!attack.joined && attack.available === false)} onClick={() => order('field_attendance', {
             attack_id: attack.id, announced_at: attack.announced_at, join: !attack.joined
           }, label, attack.sector + ' · ' + attackTime(attack.attack_at))}>{label}</Button>
         </li>;
