@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '../http/apiClient';
 import cover from '../assets/bestiary/cover.webp';
-import gorgon from '../assets/bestiary/gorgon.webp';
 import fire from '../assets/bestiary/fire-dragon.webp';
 import ice from '../assets/bestiary/ice-dragon.webp';
 import wind from '../assets/bestiary/wind-dragon.webp';
@@ -15,7 +14,8 @@ import sound from '../assets/bestiary/sound-dragon.webp';
 import lightning from '../assets/bestiary/lighting-dragon.webp';
 import './Bestiary.css';
 
-const portraits = {27: gorgon, 173: fire, 178: lightning, 180: ice, 182: wind, 184: stone,
+const illustrated = new Set([1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 32, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 130, 131, 132, 135, 136, 137, 138, 139, 140, 141, 142, 143, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 191, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213]);
+const portraits = { 173: fire, 178: lightning, 180: ice, 182: wind, 184: stone,
   186: sound, 188: power, 190: life, 192: death, 194: light, 196: dark};
 const normalize = value => value.trim().toLowerCase().replaceAll('ё', 'е');
 const pageSize = 12;
@@ -44,10 +44,14 @@ function Reputation({progress}) {
 }
 
 function Record({creature, progress}) {
+  const image = illustrated.has(creature.id) ? `/assets/bestiary/${creature.id}.webp` : portraits[creature.id];
   return <article className="best-record">
-    {portraits[creature.id] && <img className="best-portrait" src={portraits[creature.id]} alt="" />}
+    <div className="best-page">
+    {image && <img className="best-portrait" src={image} alt="" />}
     <h3>{creature.name}</h3>
     <p>{creature.description}</p>
+    </div>
+    <div className="best-page">
     {progress.chapters.map(({title, threshold}, index) => {
       const chapter = creature.chapters[index];
       return <section key={title} className={chapter ? 'best-chapter' : 'best-chapter locked'}>
@@ -55,6 +59,7 @@ function Record({creature, progress}) {
         {chapter ? chapter.lines.map(line => <p key={line}>{line}</p>) : <span>Репутация {threshold}</span>}
       </section>;
     })}
+    </div>
   </article>;
 }
 
@@ -67,6 +72,7 @@ export default function Bestiary() {
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   const top = useRef(null);
+  const touch = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -92,6 +98,14 @@ export default function Bestiary() {
     top.current?.scrollIntoView?.({block: 'nearest'});
   };
   const names = book?.entries.filter(item => normalize(item.name).includes(normalize(query))) || [];
+  const index = names.findIndex(item => item.id === selected);
+  const turn = offset => {
+    const next = names[index + offset];
+    if (next) {
+      setPage(Math.floor((index + offset) / pageSize));
+      open(next.id);
+    }
+  };
   const count = Math.ceil(names.length / pageSize);
   return <section className="best-book" aria-label="Бестиарий">
     <header className="best-cover">
@@ -103,7 +117,25 @@ export default function Bestiary() {
       {selected !== null && <button className="best-return" onClick={() => open(null)}>← К списку существ</button>}
       {error ? <div role="alert">Не удалось открыть бестиарий. <button onClick={() => setRevision(n => n + 1)}>Повторить</button></div>
         : !book || (selected !== null && !entry) ? <p role="status">Открываем книгу…</p>
-        : entry ? <Record creature={entry} progress={book.progress} />
+        : entry ? <>
+          <div className="best-spread"
+            onTouchStart={event => { touch.current = event.touches[0]; }}
+            onTouchEnd={event => {
+              const start = touch.current;
+              touch.current = null;
+              if (!start) return;
+              const end = event.changedTouches[0];
+              const dx = end.clientX - start.clientX;
+              if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(end.clientY - start.clientY)) turn(dx < 0 ? 1 : -1);
+            }}>
+            <Record key={entry.id} creature={entry} progress={book.progress} />
+          </div>
+          <nav aria-label="Листание книги">
+            <button disabled={index <= 0} onClick={() => turn(-1)}>← Назад</button>
+            <span>{index + 1} / {names.length}</span>
+            <button disabled={index + 1 >= names.length} onClick={() => turn(1)}>Дальше →</button>
+          </nav>
+        </>
         : <>
           <label className="best-search">Поиск по названию
             <input type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }}
