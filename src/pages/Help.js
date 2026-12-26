@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { buildGlossary, helpHref, helpIdFromHash, searchHelp, splitHelpTerms, validateHelp } from '../utils/gameHelp';
 import ClassGuide, { classGuideTopics } from './ClassGuide';
 import { GAME_DRAFT_ROUTE, isGameDraftEnabled } from '../utils/gameDraftProtocol';
+import Bestiary from '../components/Bestiary';
+import { readSession } from '../http/session';
 import './Help.css';
 
 const classGuideId = 'дерево-классов';
@@ -44,12 +46,14 @@ export default function Help() {
   const navigate = useNavigate();
   const selectedId = helpIdFromHash(location.hash) || 'справка';
   const showClassGuide = selectedId === classGuideId;
+  const showBestiary = selectedId === 'бестиарий';
+  const session = readSession();
   const classParams = new URLSearchParams(location.search);
   const selectedClass = classParams.get('class');
   const selectedTier = classParams.get('tier');
 
   useEffect(() => {
-    if (showClassGuide || data) return undefined;
+    if (showClassGuide || showBestiary || data) return undefined;
     const controller = new AbortController();
     setError(false);
     fetch('/help-data.json', { signal: controller.signal, cache: 'no-cache', credentials: 'omit' })
@@ -57,7 +61,7 @@ export default function Help() {
       .then(value => { if (!controller.signal.aborted) setData(validateHelp(value)); })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  }, [attempt, data, showClassGuide]);
+  }, [attempt, data, showClassGuide, showBestiary]);
 
   const topics = data?.topics;
   const filtered = useMemo(() => searchHelp(topics || [], query, category), [topics, query, category]);
@@ -132,15 +136,15 @@ export default function Help() {
   useEffect(() => {
     closePreview();
     setCopied(false);
-    if (showClassGuide || selected) {
-      const title = showClassGuide ? 'Дерево классов' : selected.title;
+    if (showBestiary || showClassGuide || selected) {
+      const title = showBestiary ? 'Бестиарий' : showClassGuide ? 'Дерево классов' : selected.title;
       document.title = `${title} — Справка Адалии`;
       // Direct links and browser Back/Forward keep the selected section visible.
       if (location.hash && !(showClassGuide && selectedClass)) {
         contentRef.current?.scrollIntoView?.({ behavior: 'auto', block: 'start' });
       }
     }
-  }, [selected, showClassGuide, selectedClass, location.hash, closePreview]);
+  }, [selected, showClassGuide, showBestiary, selectedClass, location.hash, closePreview]);
 
   const openTopic = id => {
     closePreview();
@@ -158,15 +162,19 @@ export default function Help() {
         <h1 id="help-title">Справочник искателя</h1>
         <p>Всё, что пригодится по ту сторону городских ворот.</p>
       </div>
-      <span className="help-hero__note">Открыто для всех<br />Вход в игру не нужен</span>
+      <span className="help-hero__note">Статьи доступны всем<br />Для бестиария нужен вход</span>
     </header>
     <nav className="help-sections" aria-label="Разделы справочника">
-      <Link to="/help" aria-current={!showClassGuide ? 'page' : undefined}>Статьи справки</Link>
+      <Link to="/help" aria-current={!showClassGuide && !showBestiary ? 'page' : undefined}>Статьи справки</Link>
       <Link to={helpHref(classGuideId)} aria-current={showClassGuide ? 'page' : undefined}>Дерево классов</Link>
+      <Link to={helpHref('бестиарий')} aria-current={showBestiary ? 'page' : undefined}>Бестиарий</Link>
       {isGameDraftEnabled() && <Link to={GAME_DRAFT_ROUTE}>К игре</Link>}
     </nav>
 
-    {showClassGuide ? <ClassGuide key={location.search} contentRef={contentRef}
+    {showBestiary ? <div ref={contentRef}>
+      {session.accessToken ? <Bestiary key={session.id} /> :
+        <p className="help-status">Войдите в игру, чтобы открыть бестиарий своего персонажа.</p>}
+    </div> : showClassGuide ? <ClassGuide key={location.search} contentRef={contentRef}
       initialTier={selectedTier} selectedClass={selectedClass} /> : error ? <div className="help-status" role="alert"><h2>Справка пока не загрузилась</h2>
       <p>Проверьте соединение и попробуйте ещё раз.</p>
       <button type="button" className="fantasy-btn" onClick={() => setAttempt(value => value + 1)}>Повторить</button>

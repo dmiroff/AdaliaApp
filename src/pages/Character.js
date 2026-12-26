@@ -23,7 +23,6 @@ import {spellRows, spellDescription} from '../utils/spellPresentation';
 import api from '../http/apiClient';
 import ParameterDetails from "../components/ParameterDetails";
 import CharacterQuestJournal from "../components/CharacterQuestJournal";
-import Bestiary from "../components/Bestiary";
 import GetDataById from "../http/GetData";
 import { CHARACTER_QUESTS_HASH } from "../utils/constants";
 import "./CharacterReadability.css";
@@ -31,7 +30,7 @@ import "./CharacterReadability.css";
 const sectionHashes = {
   Параметры: '', Атрибуты: '#attributes', Навыки: '#skills', Магия: '#magic',
   Таланты: '#talents', Умения: '#abilities', Эффекты: '#effects',
-  Прокачка: '#upgrade', Квесты: CHARACTER_QUESTS_HASH, Бестиарий: '#bestiary',
+  Прокачка: '#upgrade', Квесты: CHARACTER_QUESTS_HASH,
 };
 
 // Хук для загрузки данных персонажа
@@ -784,9 +783,6 @@ const Character = observer(() => {
         </Tab>
         <Tab eventKey="Квесты" title="📜 Квесты">
           {activeSection === 'Квесты' && <CharacterQuestJournal key={user_id} />}
-        </Tab>
-        <Tab eventKey="Бестиарий" title="📖 Бестиарий">
-          {activeSection === 'Бестиарий' && <Bestiary key={user_id} />}
         </Tab>
       </Tabs>
     </div>
