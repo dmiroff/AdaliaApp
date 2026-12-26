@@ -1,0 +1,126 @@
+import { useEffect, useRef, useState } from 'react';
+import api from '../http/apiClient';
+import cover from '../assets/bestiary/cover.webp';
+import gorgon from '../assets/bestiary/gorgon.webp';
+import fire from '../assets/bestiary/fire-dragon.webp';
+import ice from '../assets/bestiary/ice-dragon.webp';
+import wind from '../assets/bestiary/wind-dragon.webp';
+import stone from '../assets/bestiary/stone-dragon.webp';
+import light from '../assets/bestiary/light-dragon.webp';
+import dark from '../assets/bestiary/dark-dragon.webp';
+import life from '../assets/bestiary/life-dragon.webp';
+import death from '../assets/bestiary/death-dragon.webp';
+import power from '../assets/bestiary/power-dragon.webp';
+import sound from '../assets/bestiary/sound-dragon.webp';
+import lightning from '../assets/bestiary/lighting-dragon.webp';
+import './Bestiary.css';
+
+const portraits = {27: gorgon, 173: fire, 178: lightning, 180: ice, 182: wind, 184: stone,
+  186: sound, 188: power, 190: life, 192: death, 194: light, 196: dark};
+const normalize = value => value.trim().toLowerCase().replaceAll('ё', 'е');
+const pageSize = 12;
+
+function Reputation({progress}) {
+  const {points, chapters, floor_points, quests} = progress;
+  const next = chapters.find(chapter => points < chapter.threshold);
+  return <section className="best-reputation">
+    <div className="best-score">
+      <span>Общество натуралистов Фаргоса</span>
+      <strong>Репутация {points}</strong>
+    </div>
+    <div className="best-scale" aria-label="Главы бестиария">
+      {chapters.map(({title, threshold}) => <div key={title} className={points >= threshold ? 'is-open' : ''}
+        aria-label={`${title} · ${threshold} · ${points >= threshold ? 'открыта' : 'закрыта'}`}>
+        <strong>{threshold}</strong> <span>{title}</span>
+      </div>)}
+    </div>
+    <p>{next ? `Следующая глава «${next.title}» · ещё ${next.threshold - points}` : 'Все главы открыты'}</p>
+    <details>
+      <summary>Как получить репутацию</summary>
+      <p>Каждые 10 открытых этажей в одной Обители дают 1 очко. Зачтено {floor_points}.</p>
+      <p>За каждый новый сюжет особого поручения Обители с полученной наградой даётся 2 очка. Зачтено {quests} сюжетов.</p>
+      <ol>{chapters.map(({title, threshold}) => <li key={title}>{title} · {threshold}</li>)}</ol>
+    </details>
+  </section>;
+}
+
+function Record({creature, progress}) {
+  return <article className="best-record">
+    {portraits[creature.id] && <img className="best-portrait" src={portraits[creature.id]} alt="" />}
+    <h3>{creature.name}</h3>
+    <p>{creature.description}</p>
+    {progress.chapters.map(({title, threshold}, index) => {
+      const chapter = creature.chapters[index];
+      return <section key={title} className={chapter ? 'best-chapter' : 'best-chapter locked'}>
+        <h4>{title}</h4>
+        {chapter ? chapter.lines.map(line => <p key={line}>{line}</p>) : <span>Репутация {threshold}</span>}
+      </section>;
+    })}
+  </article>;
+}
+
+export default function Bestiary() {
+  const [book, setBook] = useState(null);
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState(null);
+  const [entry, setEntry] = useState(null);
+  const [error, setError] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const top = useRef(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const path = selected === null ? '/character/bestiary' : `/character/bestiary/${selected}`;
+    setError(false);
+    api.get(path, {signal: controller.signal}).then(({data}) => {
+      if (controller.signal.aborted) return;
+      if (selected === null) setBook(data);
+      else {
+        setEntry(data.creature);
+        setBook(current => ({...current, progress: data.progress}));
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) setError(true);
+    });
+    return () => controller.abort();
+  }, [selected, revision]);
+
+  const open = id => {
+    setEntry(null);
+    setSelected(id);
+    top.current?.focus({preventScroll: true});
+    top.current?.scrollIntoView?.({block: 'nearest'});
+  };
+  const names = book?.entries.filter(item => normalize(item.name).includes(normalize(query))) || [];
+  const count = Math.ceil(names.length / pageSize);
+  return <section className="best-book" aria-label="Бестиарий">
+    <header className="best-cover">
+      <img src={cover} alt="" />
+      <h2>Бестиарий</h2>
+    </header>
+    {book && <Reputation progress={book.progress} />}
+    <div className="best-leaf" tabIndex={-1} ref={top}>
+      {selected !== null && <button className="best-return" onClick={() => open(null)}>← К списку существ</button>}
+      {error ? <div role="alert">Не удалось открыть бестиарий. <button onClick={() => setRevision(n => n + 1)}>Повторить</button></div>
+        : !book || (selected !== null && !entry) ? <p role="status">Открываем книгу…</p>
+        : entry ? <Record creature={entry} progress={book.progress} />
+        : <>
+          <label className="best-search">Поиск по названию
+            <input type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }}
+              placeholder="Например, Медуза" />
+          </label>
+          {!names.length && <p>Существа с таким названием не найдены.</p>}
+          <div className="best-index">
+            {names.slice(page * pageSize, (page + 1) * pageSize).map(item =>
+              <button key={item.id} onClick={() => open(item.id)}>{item.name}</button>)}
+          </div>
+          {count > 1 && <nav aria-label="Страницы бестиария">
+            <button disabled={!page} onClick={() => setPage(n => n - 1)}>Назад</button>
+            <span>{page + 1} / {count}</span>
+            <button disabled={page + 1 >= count} onClick={() => setPage(n => n + 1)}>Дальше</button>
+          </nav>}
+        </>}
+    </div>
+  </section>;
+}
