@@ -21,7 +21,7 @@ const normalize = value => value.trim().toLowerCase().replaceAll('ё', 'е');
 const pageSize = 12;
 
 function Reputation({progress}) {
-  const {points, chapters, floor_points, quests} = progress;
+  const {points, chapters} = progress;
   const next = chapters.find(chapter => points < chapter.threshold);
   return <section className="best-reputation">
     <div className="best-score">
@@ -37,8 +37,7 @@ function Reputation({progress}) {
     <p>{next ? `Следующая глава «${next.title}» · ещё ${next.threshold - points}` : 'Все главы открыты'}</p>
     <details>
       <summary>Как получить репутацию</summary>
-      <p>Каждые 10 открытых этажей в одной Обители дают 1 очко. Зачтено {floor_points}.</p>
-      <p>За каждый новый сюжет особого поручения Обители с полученной наградой даётся 2 очка. Зачтено {quests} сюжетов.</p>
+      <p>У внешних ворот Фаргоса выберите боевой контракт дозорного Ренара. После победы вернитесь к нему за наградой. Каждый сданный контракт даёт 1 очко репутации.</p>
       <ol>{chapters.map(({title, threshold}) => <li key={title}>{title} · {threshold}</li>)}</ol>
     </details>
   </section>;

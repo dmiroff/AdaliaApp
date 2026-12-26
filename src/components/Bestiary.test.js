@@ -5,7 +5,7 @@ import api from '../http/apiClient';
 jest.mock('../http/apiClient', () => ({get: jest.fn()}));
 
 test('the catalogue keeps the search and only shows unlocked chapters', async () => {
-  const progress = {points: 5, floor_points: 5, quests: 0,
+  const progress = {points: 5,
     chapters: [{title: 'Вид', threshold: 5}, {title: 'Способности', threshold: 30}]};
   const entries = [{id: 196, name: 'Чёрный дракон'}, {id: 27, name: 'Медуза Горгона'}];
   api.get.mockResolvedValue({data: {progress, entries}}).mockResolvedValueOnce({data: {progress, entries}}).mockResolvedValueOnce({data: {
