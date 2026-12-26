@@ -25,7 +25,7 @@ function Reputation({progress}) {
   const next = chapters.find(chapter => points < chapter.threshold);
   return <section className="best-reputation">
     <div className="best-score">
-      <span>Общество натуралистов Фаргоса</span>
+      <span>Дозор Фаргоса</span>
       <strong>Репутация {points}</strong>
     </div>
     <div className="best-scale" aria-label="Главы бестиария">
