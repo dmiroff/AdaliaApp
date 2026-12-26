@@ -6,7 +6,7 @@ import FrontierMap from './FrontierMap';
 import FrontierLandmarks,{LandmarkCard} from './FrontierLandmarks';
 import {locationName} from './FrontierOperations';
 import FrontierEconomy from './FrontierEconomy';
-import FrontierSectorActions,{canReinforceSector,marchActions as actions} from './FrontierSectorActions';
+import FrontierSectorActions,{canReinforceSector,marchOptions,marchActions as actions} from './FrontierSectorActions';
 import {isFrontierObservationHost} from './observation';
 import './FrontierCommand.css';
 const n=v=>Number(v||0).toLocaleString('ru-RU',{maximumFractionDigits:2});
@@ -84,6 +84,27 @@ function IncomingAttacks({data,guildName,onOpen,polygon}){
  </section>;
 }
 
+function formationQuote(data,commander,units,days){
+ const leader=data.commanders?.find(c=>c.id===commander);
+ const roster={...units};
+ if(leader?.unit_id)roster[leader.unit_id]=Math.max(1,Number(units[leader.unit_id]||0));
+ const selected=Object.entries(units).filter(([,v])=>Number(v)>0);
+ const total={food:0,essence:0,gold:0};
+ let load=0;
+ for(const [id,count] of Object.entries(roster)){
+  const cost=data.unit_costs?.[id];
+  load+=Number(count)*(cost?.weight??1);
+  for(const key of Object.keys(total))total[key]+=Math.round((cost?.daily[key]||0)*1e6)*Number(count);
+ }
+ const reserve=Object.fromEntries(['food','essence'].map(key=>[key,Math.ceil(total[key]*Number(days))/1e6]));
+ const over=load>(leader?.capacity??Infinity);
+ const short=Object.keys(reserve).some(key=>reserve[key]>(data.balances?.[key]??Infinity));
+ const invalid=Object.entries(roster).some(([id,count])=>!Number.isInteger(Number(count))||count<0||Number(count)>(data.home_units[id]||0));
+ const busy=commander==='player'&&data.armies.some(a=>a.commander_player!=null&&a.commander_player===data.player_id);
+ return {load,capacity:leader?.capacity,reserve,over,short,busy,invalid,disabled:!selected.length||over||short||invalid||busy||
+  days===''||Number(days)<0||Number(days)>7||!leader};
+}
+
 function RecentArmyMarches({events,armies,viewReport}){
  const recent=[...(events||[])].reverse();
  const listed=new Set(armies.map(a=>a.id));
@@ -115,6 +136,10 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
  const data=polygon?polygon.data:liveData;
  const [isAdmin,setIsAdmin]=useState(false),[testConfirm,setTestConfirm]=useState(false),[testRunning,setTestRunning]=useState(false),[testResult,setTestResult]=useState(null),[testError,setTestError]=useState('');
  const [pending,setPending]=useState(()=>stored(storageKey)),[busy,setBusy]=useState(false),[report,setReport]=useState(null);
+ const lastClock=useRef(data?.clock);
+ useEffect(()=>{
+  if(lastClock.current!==data?.clock){setNotice('');if(!pending)setError('');lastClock.current=data?.clock;}
+ },[data?.clock,pending]);
  const [formFromMap,setFormFromMap]=useState(false);
  const [mapArmy,setMapArmy]=useState('');
  const [sectorFocus,setSectorFocus]=useState(null);
@@ -123,6 +148,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
  const [name,setName]=useState(''),[commander,setCommander]=useState('player'),[units,setUnits]=useState({}),[days,setDays]=useState('2'),[action,setAction]=useState('capture'),[reserve,setReserve]=useState(null);
  const [purchase, setPurchase] = useState({resource: 'food', amount: '', escort: ''});
  const [supply, setSupply] = useState({resource: 'food', amount: '', escort: ''});
+ const [availableOnly,setAvailableOnly]=useState(false);
  const [trade, setTrade] = useState({resource: 'food', amount: '', escort: ''});
  const [sectorEscort,setSectorEscort]=useState(null);
  const [farmChoice,setFarmChoice]=useState(null);
@@ -157,7 +183,11 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
    const result=await (polygon?polygon.submit(request):api.post('/frontier-strategy/order',request));
    localStorage.removeItem(storageKey);setPending(null);setNotice(result.data.message);
    if(args.army)setArmy(args.army);
+   if(kind==='buy')setPurchase(draft=>({...draft,amount:''}));
+   if(kind==='supply')setSupply(draft=>({...draft,amount:''}));
+   if(kind==='offer_trade'){setTrade(draft=>({...draft,amount:''}));setPrice('');}
    if(kind==='form_army'){
+    setUnits({});setName('');
     if(result.data.id)setArmy(result.data.id);
     if(formFromMap){setFormFromMap(false);setTab('map');}
    }
@@ -186,6 +216,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   }
  }
  const armyRoute=routesByArmy.get(army);
+ const completedBattles=new Set((data?.events||[]).filter(event=>event.winner!==undefined).map(event=>event.battle));
  const latestBattle=[...(data?.events||[])].reverse().find(event=>event.battle&&event.winner!==undefined);
  const openArmy=id=>{
   focusArmyHeading.current=true;
@@ -194,7 +225,24 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   setSectorFocus(null);
   setTab('armies');
  };
- const armyOptions=<><option value="">Выберите отряд</option>{data?.armies?.map(a=><option key={a.id} value={a.id}>{a.name||a.id} · {a.at} · {statuses[a.status]||a.status}</option>)}</>;
+ const quote=data?.available?formationQuote(data,commander,units,days):null;
+ const options=data?.available&&sector?marchOptions(data,sector,selected):{moves:[]};
+ const targetAction=options.moves.includes(action)?action:options.moves[0];
+ const routeTo=(troop,destination)=>data.march_routes?.[troop?.at]?.[destination];
+ const describeMarch=(troop,destination,kind)=>{
+  const path=routeTo(troop,destination);
+  const title=`Отряд ${troop.name||troop.id} · ${locationName(troop.at)} → ${destination}.`;
+  const site=data.landmarks?.owned?.find(s=>s.sector_id===troop.at&&s.supplied);
+  const warning=site?` Проверьте гарнизон «${site.name}». Без снабжённого отряда бонус отключится.`:'';
+  if(!path)return title+warning;
+  const seconds=(path.length-1)*60;
+  const target=data.sectors.find(cell=>cell.id===destination);
+  const enemy=kind==='siege'?target?.features?.find(f=>f.kind==='castle')?.owner:target?.owner;
+  const duration=enemy!=null&&enemy!==data.guild_id&&kind!=='reinforce'?Math.max(seconds,kind==='siege'?1800:600):seconds;
+  const supplies=['food','essence'].filter(key=>troop.daily?.[key]>0).map(key=>`${resourceNames[key]} ${n((troop.supply?.[key]||0)/troop.daily[key])} сут.`);
+  return `${title} Путь ${path.map(locationName).join(' → ')}. Ожидается ${attackTime(data.clock+duration)}. ${supplies.length?'Запас отряда · '+supplies.join(', '):''}${warning}`;
+ };
+ const armyOptions=<><option value="">Выберите отряд</option>{data?.armies?.map(a=><option key={a.id} value={a.id}>{a.name||a.id} · {locationName(a.at)} · {statuses[a.status]||a.status}</option>)}</>;
  const provisionOptions = <><option value="food">Провиант</option><option value="essence">Эссенция содержания</option></>;
  const escortOptions = <>
   <option value="">Без охраны</option>
@@ -234,7 +282,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     onArmy={setArmy} onInspectArmy={openArmy} order={order} disabled={busy||!!pending}
     onFormArmy={()=>{setFormFromMap(true);setTab('armies');}} onClose={()=>selectSector('')}
     requestedAction={sectorFocus?.sector===sector?sectorFocus:null}
-    formatTime={when} formatArmy={locationName}>
+    formatTime={when} formatArmy={locationName} describeMarch={describeMarch}>
     {landmark&&<LandmarkCard site={landmark} owned={!!ownedLandmark} clock={data.clock} active={!!ownedLandmark&&landmark.available&&data.landmarks.active.includes(landmark.type)} selected={data.landmarks.selected.includes(landmark.type)}/>}
     {Object.values(selected?.daily||{}).some(amount=>amount>0)&&<p className="frontier-sector-yield">
       <strong>Добыча за сутки</strong> <Cargo values={selected.daily}/>
@@ -313,7 +361,10 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     {!polygon&&<button type="button" className="frontier-workspace-refresh" disabled={loading||busy}
       onClick={()=>load()}>{loading?'Загрузка…':'Обновить'}</button>}
   </div>
-  {error&&<Alert variant="danger" role="alert">{error}</Alert>}{notice&&<Alert variant="success" role="status">{notice}</Alert>}
+  {((error&&!pending)||notice)&&<div className="frontier-order-feedback">
+   {error&&!pending&&<Alert variant="danger" role="alert">{error}</Alert>}
+   {notice&&<Alert variant="success" role="status">{notice}</Alert>}
+  </div>}
   {!data&&!error&&<p role="status">Собираем донесения…</p>}{data?.available===false&&<p className="frontier-note" role="status">{data.reason}</p>}
   {data?.available&&<>
     <IncomingAttacks data={data} guildName={guild} onOpen={openIncoming} polygon={!!polygon}/>
@@ -375,21 +426,45 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     <Button variant="outline-secondary" onClick={()=>{setSectorFocus(null);setMapArmy(a.id);setTab('map');}}>Показать на карте</Button>
    </div>
    {armyRoute?.path?.length>1&&<p>Оставшийся маршрут {armyRoute.path.slice(armyRoute.step).map(locationName).join(' → ')}</p>}
+   {a.capacity!=null&&<p>Нагрузка {n(a.load)} / {n(a.capacity)}</p>}
    <p>{a.castle_supply?'Обеспечение замка без линии снабжения':a.connected?'Есть связь с базой':'Нет линии снабжения'} · Готовность {n(a.readiness*100)}%</p><p>{Object.entries(a.units).map(([id,count])=>`${data.unit_names[id]||id}: ${count}`).join(', ')}</p><p>Запас: <Cargo values={a.supply}/></p><p>Содержание за сутки: <Cargo values={a.daily}/></p><p>Груз: <Cargo values={a.cargo}/></p><p>Индекс силы: {n(a.strength)}. Он не является вероятностью победы.</p>
    <p>Сопровождение: {(a.players||[]).map(id=>data.players.find(p=>p.id===id)?.name||id).join(', ')||'нет игроков'}{a.hero?` · герой ${a.hero.name}`:''}</p>
    {a.support&&<details><summary>Действующая поддержка армии</summary><p><AuraValues values={a.support}/></p>{a.support.class_bonuses?.map(row=><p key={row.class}><strong>{row.class} · {row.name}</strong><br/><AuraValues values={row.effects}/></p>)}<p>Снабжение отдельно учитывается в готовности. Лечение получает один наиболее раненый союзник в начале раунда.</p></details>}
-   {canMarch&&<div className="frontier-command-actions">{canJoin&&<><Button onClick={()=>order('join',{army},'Присоединиться к армии')}>Сопровождать</Button><Button onClick={()=>order('leave',{army},'Покинуть сопровождение')}>Покинуть отряд</Button></>}{manage&&<><Button onClick={()=>order('return',{army},'Вернуть отряд в поселение')}>Вернуть на базу</Button><Button disabled={a.status!=='idle'||a.at!==`base:${data.guild_id}`} onClick={()=>order('disband',{army},'Распустить отряд на базе')}>В домашний гарнизон</Button></>}</div>}
-   {manage&&canMarch&&<><div className="frontier-command-fields"><label>Целевой сектор<Form.Control value={sector} onChange={e=>setSector(e.target.value.toUpperCase())}/></label><Select label="Приказ" value={action} onChange={setAction}>{Object.entries(actions).map(([id,title])=><option key={id} value={id}>{title}</option>)}</Select></div><Button onClick={()=>order('move',{army,sector,action},`${actions[action]} ${sector}`,'Для чужих владений нужна война. Замок проверяется отдельно от владельца сектора.')}>Отправить армию</Button>
-   <div className="frontier-command-fields"><Select label="Поселение противника" value={other} onChange={setOther}><option value="">Выберите гильдию</option>{data.guilds.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select><Button disabled={other===''} onClick={()=>order('raid_base',{army,guild:Number(other)},'Набег на поселение','Нужна действующая война. Возможны потери и разграбление запасов.')}>Набег на базу</Button></div>
+   {canMarch&&<div className="frontier-command-actions">{canJoin&&<><Button onClick={()=>order('join',{army},'Присоединиться к армии')}>Сопровождать</Button><Button onClick={()=>order('leave',{army},'Покинуть сопровождение')}>Покинуть отряд</Button></>}{manage&&<><Button onClick={()=>order('return',{army},'Вернуть отряд в поселение',
+    data.landmarks?.owned?.some(site=>site.sector_id===a.at&&site.supplied)?'Без снабжённого гарнизона бонус особой клетки отключится.':'Отряд вернётся в домашний гарнизон.')}>Вернуть на базу</Button><Button disabled={a.status!=='idle'||a.at!==`base:${data.guild_id}`} onClick={()=>order('disband',{army},'Распустить отряд на базе')}>В домашний гарнизон</Button></>}</div>}
+   {manage&&canMarch&&<>
+    <div className="frontier-command-fields">
+     <label>Целевой сектор<Form.Control value={sector} onChange={e=>setSector(e.target.value.toUpperCase().trim().replace(/^C/,'С'))}/></label>
+     <Select label="Приказ" value={targetAction||''} onChange={setAction}>
+      {!targetAction&&<option value="">Нет доступных приказов</option>}
+      {options.moves.map(id=><option key={id} value={id}>{actions[id]}</option>)}
+     </Select>
+    </div>
+    {options.reason&&<p>{options.reason}</p>}
+    {targetAction&&data.march_routes&&!routeTo(a,sector)&&<p>Нет известного пути. Проверьте владения и право прохода.</p>}
+    <Button disabled={!targetAction||!!data.march_routes&&!routeTo(a,sector)} onClick={()=>order('move',{army,sector,action:targetAction},
+      `${actions[targetAction]} ${sector}`,describeMarch(a,sector,targetAction))}>Отправить армию</Button>
+   <div className="frontier-command-fields"><Select label="Поселение противника" value={other} onChange={setOther}><option value="">Выберите гильдию</option>{data.guilds.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select><Button disabled={other===''||!data.wars.some(w=>w.status==='active'&&w.sides.some((side,i)=>side.includes(data.guild_id)&&w.sides[1-i].includes(Number(other))))} onClick={()=>order('raid_base',{army,guild:Number(other)},'Набег на поселение','Нужна действующая война. Возможны потери и разграбление запасов.')}>Набег на базу</Button></div>
    {canJoin&&ownSectors.some(cell=>cell.id===a.at)&&<div className="frontier-command-fields"><Select label="Груз с местного склада" value={resource} onChange={setResource}>{resourceOptions}</Select><NumberField label="Количество груза" value={amount} onChange={setAmount}/><Button onClick={()=>order('load_cargo',{army,cargo:{[resource]:Number(amount)}},'Погрузить местные ресурсы','Груз останется у армии до её возвращения.')}>Забрать груз</Button></div>}</>}
    </div>}
    <RecentArmyMarches events={data.events} armies={armies} viewReport={viewReport}/>
-   {manage&&<details ref={formation} className="frontier-formation" open={formFromMap||!armies.length||undefined}><summary>Сформировать отряд из домашнего гарнизона</summary><div className="frontier-command-fields"><label>Название<Form.Control value={name} onChange={e=>setName(e.target.value)} maxLength={80}/></label><Select label="Командир" value={commander} onChange={setCommander}>{data.commanders.map(c=><option key={c.id} value={c.id}>{c.name} · вместимость {c.capacity}</option>)}</Select><NumberField label="Походный запас на суток" value={days} onChange={setDays} min={0} max={7} step={.25}/></div><div className="frontier-command-roster">{Object.entries(data.home_units).map(([id,count])=><NumberField key={id} label={`${data.unit_names[id]||id} · доступно ${count}`} value={units[id]||''} onChange={v=>setUnits({...units,[id]:v})} max={count}/>)}</div><Button onClick={()=>order('form_army',{name,commander,units:Object.fromEntries(Object.entries(units).filter(([,v])=>Number(v)>0).map(([id,v])=>[id,Number(v)])),days:Number(days)},'Сформировать отряд',`Состав: ${Object.entries(units).filter(([,v])=>Number(v)>0).map(([id,v])=>`${data.unit_names[id]||id}: ${v}`).join(', ')}. Запас на ${days} суток списывается из поселения.`)}>Выделить бойцов и припасы</Button></details>}
+   {manage&&<details ref={formation} className="frontier-formation" open={formFromMap||!armies.length||undefined}><summary>Сформировать отряд из домашнего гарнизона</summary><div className="frontier-command-fields"><label>Название<Form.Control value={name} onChange={e=>setName(e.target.value)} maxLength={80}/></label><Select label="Командир" value={commander} onChange={setCommander}>{data.commanders.map(c=><option key={c.id} value={c.id}>{c.name} · вместимость {c.capacity}</option>)}</Select><NumberField label="Походный запас на суток" value={days} onChange={setDays} min={0} max={7} step={.25}/></div><div className="frontier-command-roster">{Object.entries(data.home_units).map(([id,count])=><NumberField key={id} label={`${data.unit_names[id]||id} · доступно ${count}${data.unit_costs?.[id]?' · вес '+n(data.unit_costs[id].weight):''}`} value={units[id]||''} onChange={v=>setUnits({...units,[id]:v})} max={count}/>)}</div>
+    <div className="frontier-formation-quote" aria-live="polite">
+     <strong>Нагрузка {n(quote.load)} / {n(quote.capacity)}</strong>
+     {quote.over?<p role="alert">Превышение на {n(quote.load-quote.capacity)}. Уменьшите состав.</p>:<p>Свободно {n(quote.capacity-quote.load)}</p>}
+     {data.unit_costs&&<p>Припасы на {days||0} сут. · Провиант {n(quote.reserve.food)} · Эссенция {n(quote.reserve.essence)}</p>}
+     {data.balances&&<p>Останется в казне · Провиант {n(data.balances.food-quote.reserve.food)} · Эссенция {n(data.balances.essence-quote.reserve.essence)}</p>}
+     {quote.invalid&&<p role="alert">Проверьте количество бойцов в гарнизоне.</p>}
+     {quote.short&&<p role="alert">Недостаточно припасов.</p>}
+     {quote.busy&&<p role="alert">Командир уже ведёт другой отряд.</p>}
+    </div>
+    <Button disabled={quote.disabled} onClick={()=>order('form_army',{name,commander,units:Object.fromEntries(Object.entries(units).filter(([,v])=>Number(v)>0).map(([id,v])=>[id,Number(v)])),days:Number(days)},'Сформировать отряд',`Состав: ${Object.entries(units).filter(([,v])=>Number(v)>0).map(([id,v])=>`${data.unit_names[id]||id}: ${v}`).join(', ')}. Запас на ${days} сут. · Провиант ${n(quote.reserve.food)}, эссенция ${n(quote.reserve.essence)}. Нагрузка ${n(quote.load)} / ${n(quote.capacity)}.`)}>Выделить бойцов и припасы</Button></details>}
    {!!data.class_support_catalogue?.length&&<details><summary>Поддержка всех классов</summary><p>Одинаковый класс даёт один бонус. Разные классы дополняют друг друга в пределах общих ограничений.</p>{data.class_support_catalogue.map(row=><p key={row.class}><strong>{row.class} · {row.name}</strong><br/><AuraValues values={row.effects}/></p>)}</details>}
    {(data.hero_recovery||[]).map(h=><p key={h.hero}>Герой {h.hero} восстанавливается до {when(h.at)}.</p>)}<h3>Раненые</h3>{data.wounded.length?data.wounded.map(r=><p key={r.id}>{data.unit_names[r.unit]||r.unit}: {r.amount} · Возвращение в строй {when(r.ready_at)}</p>):<p>Раненых нет.</p>}
   </>}
   {tab==='supply'&&<>
-   <h3>Караваны</h3>{data.caravans.length?data.caravans.map(c=><div className="frontier-command-card" key={c.id}><strong>{c.id} · {guild(c.owner)}</strong><p>{c.at} → {c.target} · {statuses[c.status]} · Переход: {when(c.next)}</p><p><Cargo values={c.cargo}/></p><p>{c.escort?`Охрана: ${c.escort}`:'Без охраны'}</p>{manage&&c.owner!==data.guild_id&&<Button disabled={!army} onClick={()=>order('intercept',{army,caravan:c.id},'Перехватить караван','Нужна война с его владельцем и наблюдение в секторе.')}>Перехватить выбранной армией</Button>}{manage&&c.owner===data.guild_id&&c.status==='held'&&<Button onClick={()=>order('reroute_caravan',{caravan:c.id},'Повторить поиск пути каравана')}>Продолжить доставку</Button>}</div>):<p>Караванов в наблюдении нет.</p>}
+   <h3>Караваны</h3>{data.caravans.length?data.caravans.map(c=><div className="frontier-command-card" key={c.id}><strong>{c.id} · {guild(c.owner)}</strong><p>{c.incoming_trade?'Ваша покупка':locationName(c.at)} → {locationName(c.target)} · {statuses[c.status]}
+    {c.incoming_trade?c.eta&&` · Ожидается ${attackTime(c.eta)}`: ` · Переход: ${when(c.next)}`}</p><p><Cargo values={c.cargo}/></p><p>{c.escort?`Охрана: ${c.escort}`:'Без охраны'}</p>{manage&&!c.incoming_trade&&c.owner!==data.guild_id&&<Button disabled={!army} onClick={()=>order('intercept',{army,caravan:c.id},'Перехватить караван','Нужна война с его владельцем и наблюдение в секторе.')}>Перехватить выбранной армией</Button>}{manage&&c.owner===data.guild_id&&c.status==='held'&&<Button onClick={()=>order('reroute_caravan',{caravan:c.id},'Повторить поиск пути каравана')}>Продолжить доставку</Button>}</div>):<p>Караванов в наблюдении нет.</p>}
    {leader&&<>
     <h3>Закупка в Фаргосе</h3>
     <div className="frontier-command-fields">
@@ -401,7 +476,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     <Select label="Охрана закупки" value={purchase.escort}
      onChange={escort=>setPurchase(draft=>({...draft,escort}))}>{escortOptions}</Select>
     <p>Цена: {n(purchaseCost)} монет. Доставка физическим караваном.</p>
-    <Button onClick={()=>order('buy',{...purchase,amount:Number(purchase.amount)},'Купить с доставкой',
+    <Button disabled={!Number.isInteger(Number(purchase.amount))||Number(purchase.amount)<1||Number(purchase.amount)>1000000||purchaseCost>(data.balances?.gold??Infinity)} onClick={()=>order('buy',{...purchase,amount:Number(purchase.amount)},'Купить с доставкой',
      `${n(purchaseCost)} монет из казны. Груз можно потерять по пути.`)}>Заказать поставку</Button>
    </>}
    {manage&&<>
@@ -415,7 +490,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
      <Select label="Охрана с базы" value={supply.escort}
       onChange={escort=>setSupply(draft=>({...draft,escort}))}>{escortOptions}</Select>
     </div>
-    <Button onClick={()=>order('supply',{army,cargo:{[supply.resource]:Number(supply.amount)},escort:supply.escort},
+    <Button disabled={!army||!Number.isInteger(Number(supply.amount))||Number(supply.amount)<=0||Number(supply.amount)>(data.balances?.[supply.resource]??Infinity)} onClick={()=>order('supply',{army,cargo:{[supply.resource]:Number(supply.amount)},escort:supply.escort},
      'Отправить обеспечение','Охрана действительно покидает базу. Нужен путь через свои или разрешённые сектора.')}>Отправить караван</Button>
    </>}
    {leader&&<>
@@ -424,15 +499,23 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
      <Select label="Покупатель" value={other} onChange={setOther}><option value="">Выберите гильдию</option>
       {data.guilds.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
      </Select>
+     {data.trade_stock&&<label><input type="checkbox" checked={availableOnly} onChange={e=>{
+      setAvailableOnly(e.target.checked);
+      if(e.target.checked&&!data.trade_stock[trade.resource]){
+       const first=resourceOptions.find(option=>data.trade_stock[option.props.value]>0);
+       setTrade(draft=>({...draft,resource:first?.props.value||''}));
+      }
+     }}/> Только товары в наличии</label>}
      <Select label="Товар" value={trade.resource}
-      onChange={resource=>setTrade(draft=>({...draft,resource}))}>{resourceOptions}</Select>
+      onChange={resource=>setTrade(draft=>({...draft,resource}))}>{resourceOptions.filter(option=>!availableOnly||data.trade_stock?.[option.props.value]>0)}</Select>
+     {data.trade_stock&&<p>В наличии {n(data.trade_stock[trade.resource])}</p>}
      <NumberField label="Товар, единиц" value={trade.amount}
       onChange={amount=>setTrade(draft=>({...draft,amount}))} min={1}/>
      <NumberField label="Общая цена, монет" value={price} onChange={setPrice} min={1}/>
     </div>
     <Select label="Охрана торговой поставки" value={trade.escort}
      onChange={escort=>setTrade(draft=>({...draft,escort}))}>{escortOptions}</Select>
-    <Button disabled={other===''} onClick={()=>order('offer_trade',
+    <Button disabled={other===''||!Number.isInteger(Number(trade.amount))||Number(trade.amount)<=0||Number(trade.amount)>(data.trade_stock?data.trade_stock[trade.resource]||0:Infinity)||!Number.isInteger(Number(price))||Number(price)<=0} onClick={()=>order('offer_trade',
      {...trade,guild:Number(other),amount:Number(trade.amount),price:Number(price)},'Предложить торговую поставку',
      'Товар резервируется на сутки. После принятия покупателем он отправится караваном.')}>Предложить сделку</Button>
    </>}
@@ -452,7 +535,10 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
    <p>Долг по жалованью {n(data.account.wage_debt)} монет. Влияние {n(data.influence)}.</p>
    <h3>Склад поселения</h3><Cargo values={data.storage}/>
   </div>:<FrontierEconomy full enabled={enabled}/>)}
-  {tab==='journal'&&<><h3>Последние донесения</h3>{data.recruitment&&<p>Эссенция найма: {n(data.recruitment.current)} / {n(data.recruitment.capacity)}. Награды в резерве: {n(data.recruitment.pending_rewards)}. За победу — {n(data.recruitment.battle_reward_percent)}% стоимости погибших врагов; раненые и призванные не учитываются. Резерв поступает по мере освобождения места.</p>}{[...data.events].reverse().map(e=><div key={e.id} className="frontier-command-card"><strong>{e.title}</strong><p>{when(e.at)}{e.sector?` · ${e.sector}`:''}{e.target?` → ${e.target}`:''}{e.score!==undefined?` · Счёт ${n(e.score)}`:''}</p>{e.recruitment_essence>0&&<p>Эссенция найма за бой: +{n(e.recruitment_essence)}</p>}{e.cargo&&<p><Cargo values={Object.fromEntries(Object.entries(e.cargo).map(([k,v])=>[k,v/1e6]))}/></p>}{e.battle&&<Button onClick={()=>viewReport(e.battle)}>Отчёт о бое</Button>}</div>)}</>}
+  {tab==='journal'&&<><h3>Последние донесения</h3>{data.recruitment&&<p>Эссенция найма: {n(data.recruitment.current)} / {n(data.recruitment.capacity)}. Награды в резерве: {n(data.recruitment.pending_rewards)}. За победу — {n(data.recruitment.battle_reward_percent)}% стоимости погибших врагов; раненые и призванные не учитываются. Резерв поступает по мере освобождения места.</p>}{[...data.events].reverse().filter(e=>!completedBattles.has(e.battle)||e.winner!==undefined||e.recruitment_essence>0).map(e=><div key={e.id} className="frontier-command-card"><strong>{e.title}</strong><p>{when(e.at)}{e.sector?` · ${e.sector}`:''}{e.target?` → ${locationName(e.target)}`:''}{e.score!==undefined?` · Счёт ${n(e.score)}`:''}</p>{e.recruitment_essence>0&&<p>Эссенция найма за бой: +{n(e.recruitment_essence)}</p>}{e.cargo&&<p><Cargo values={Object.fromEntries(Object.entries(e.cargo).map(([k,v])=>[k,v/1e6]))}/></p>}{e.winner!==undefined&&<p>{e.winner===1?'Победили атакующие':e.winner===2?'Победили защитники':'Ничья'}
+   {e.controller!==undefined&&` · Владелец ${e.controller===null?'Нейтралы':guild(e.controller)}`}</p>}
+   {e.casualties&&<p>Атака · погибло {e.casualties[1].dead}, ранено {e.casualties[1].wounded}. Защита · погибло {e.casualties[2].dead}, ранено {e.casualties[2].wounded}.</p>}
+   {e.battle&&(!e.recruitment_essence||!completedBattles.has(e.battle))&&<Button onClick={()=>viewReport(e.battle)}>Отчёт о бое</Button>}</div>)}</>}
   </>}
   {isAdmin&&<div className="frontier-command-card">
     <h3>Проверка администратора зеркала</h3>

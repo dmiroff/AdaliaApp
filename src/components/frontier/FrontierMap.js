@@ -5,7 +5,7 @@ import {nearestBoundary,sectorAt} from './geometry';
 import {WESTERN_ROAD_PATH} from './westernRoad';
 import ELEMENTS from './elements.json';
 import GuildColourPicker from './GuildColourPicker';
-import FrontierOperations, {mapOperations, OperationPreview} from './FrontierOperations';
+import FrontierOperations, {mapOperations, OperationPreview, locationName} from './FrontierOperations';
 import {isFrontierObservationHost} from './observation';
 import './FrontierMap.css';
 import './FrontierWorkspace.css';
@@ -225,7 +225,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
   const markers=[
     ...(strategy?.armies||[]).map(army=>({...army,selectable:Boolean(onArmy&&!state?.can_place)})),
     ...(strategy?.enemy_armies||[]),
-    ...(strategy?.caravans||[]).map(caravan=>({...caravan,caravan:true}))
+    ...(strategy?.caravans||[]).filter(caravan=>caravan.at).map(caravan=>({...caravan,caravan:true}))
   ];
   const stacked=new Map();
   const biome=grid.biomes.find(b=>b.id===state?.biome),placed=state?.position;
@@ -239,6 +239,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     setOperationKey('');
     onSector(id);
     centerOn(id);
+    viewport.current?.scrollIntoView?.({block:'center'});
     if(sectorSearch.current)sectorSearch.current.open=false;
     setSectorQuery('');
   };
@@ -271,7 +272,10 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
     {strategy&&<><div className="frontier-legend" aria-label="Владельцы секторов"><span><i style={{background:NEUTRAL}}/>Защитники Обителей и Диких Земель</span>{[...(strategy.guild_id==null?[]:[{id:strategy.guild_id,name:strategy.guild_name}]),...(strategy.guilds||[])].filter(g=>g.id===strategy.guild_id||(strategy.sectors||[]).some(s=>s.owner===g.id)).map(g=><span key={g.id}><i style={{background:ownerColour(g.id,strategy)}}/>{g.name}</span>)}</div>{strategy.guild_colour&&enabled&&(!polygon||onPolygonColour)&&<GuildColourPicker data={strategy} onSaved={refreshStrategy} submit={onPolygonColour}/>}</>}
   </>;
   const query=sectorQuery.toLocaleUpperCase('ru-RU').replace(/\s/g,'').replace(/^C/,'С');
-  const matches=query?grid.sectors.filter(s=>s.id.includes(query)).slice(0,8):[];
+  const sites=strategy?.landmarks?.catalogue||[];
+  const bySector=new Map(sites.map(site=>[site.sector_id,site]));
+  const matches=query?grid.sectors.filter(s=>s.id.includes(query)||
+    bySector.get(s.id)?.name.toLocaleUpperCase('ru-RU').replace(/\s/g,'').includes(query)).slice(0,8):[];
   const preview=operation&&<OperationPreview item={operation} clock={strategy.clock} polygon={polygon}
     onClose={()=>setOperationKey('')} onLocate={centerOn} onFit={()=>inspectOperation(operation,true)}
     unitNames={unitNames||strategy.unit_names} armyAction={armyAction}
@@ -291,11 +295,16 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
             const exact=matches.find(sector=>sector.id===query);
             if(exact||matches.length===1)chooseSector((exact||matches[0]).id);
           }}>
-            <input id={sectorPickerId} type="search" aria-label="Номер сектора" placeholder="Например, С060"
+            <input id={sectorPickerId} type="search" aria-label="Номер сектора" placeholder={sites.length?"Сектор или название объекта":"Например, С060"}
               autoComplete="off" value={sectorQuery} onChange={event=>setSectorQuery(event.target.value)}/>
+            {!query&&sites.length>0&&<ul className="frontier-sector-results">
+              {sites.map(site=><li key={site.sector_id}><button type="button" onClick={()=>chooseSector(site.sector_id)}>
+                <strong>{site.sector_id}</strong><span>{site.name}</span>
+              </button></li>)}
+            </ul>}
             {query&&(matches.length?<ul className="frontier-sector-results">
               {matches.map(s=><li key={s.id}><button type="button" onClick={()=>chooseSector(s.id)}>
-                <strong>{s.id}</strong><span>{grid.biomes.find(b=>b.id===s.biome)?.name}</span>
+                <strong>{s.id}</strong><span>{bySector.get(s.id)?.name||grid.biomes.find(b=>b.id===s.biome)?.name}</span>
               </button></li>)}
             </ul>:<p>Сектор не найден.</p>)}
           </form>
@@ -350,7 +359,7 @@ export default function FrontierMap({strategy:suppliedStrategy,onSector=null,onS
         const chosen=operation?operation.route?.id===order.id:order.army===activeArmy||order.escort===activeArmy;
         const colour=chosen&&tactical?'#ffd88a':order.owner===null?'#f4e3bf':ownerColour(order.owner,strategy);
         return points.length>1&&<g key={order.id} data-frontier-route={order.id} fill="none" pointerEvents="none">
-          <title>{order.path.slice(order.step).join(' → ')}</title>
+          <title>{order.path.slice(order.step).map(locationName).join(' → ')}</title>
           <polyline points={points.map(p=>p.join(',')).join(' ')} stroke="#271e18" strokeWidth={chosen?6:4}
             strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
           <polyline points={points.map(p=>p.join(',')).join(' ')} stroke={colour}

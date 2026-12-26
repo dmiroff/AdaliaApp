@@ -24,12 +24,12 @@ export function canReinforceSector(data, sectorId, sector){
     t.kind==='alliance'&&t.guilds.includes(owner)&&t.status==='active'&&(!t.expires||t.expires>data.clock));
   return Boolean((sector&&!sector.stale&&friendly(sector.owner))||(data.bases||[]).some(base=>
     friendly(base.guild_id)&&base.entries?.includes(sectorId))||
-    sector?.features?.some(feature=>feature.kind==='castle'&&friendly(feature.owner))||
+    (!sector?.stale&&sector?.features?.some(feature=>feature.kind==='castle'&&friendly(feature.owner)))||
     (data.incoming_attacks||[]).some(attack=>attack.sector===sectorId&&attack.action==='siege'&&
       attack.attacker_guild_id!=null&&friendly(attack.defender_guild_id)));
 }
 
-function marchOptions(data, sectorId, sector){
+export function marchOptions(data, sectorId, sector){
   const moves=canReinforceSector(data,sectorId,sector)?['reinforce']:[];
   if(!sector||sector.stale)return {moves,reason:moves.length
     ? 'Свой или союзный вход в поселение либо замок можно усилить до разведки сектора.'
@@ -60,7 +60,7 @@ export function FrontierSectorPanel({sector, brief, onClose, children}){
 }
 
 export default function FrontierSectorActions({data, sectorId, sector, guildName, armies, armyId, onArmy, onInspectArmy,
-  order, onFormArmy, onClose, disabled, formatArmy, formatTime, requestedAction, children}){
+  order, onFormArmy, onClose, disabled, formatArmy, formatTime, requestedAction, describeMarch, children}){
   const [choosing,setChoosing]=useState(requestedAction?.action==='reinforce');
   const [draftAction,setDraftAction]=useState(requestedAction?.action||'');
   useEffect(()=>{
@@ -79,8 +79,9 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
   const {moves,reason}=marchOptions(data,sectorId,sector);
   const currentArmy=armies.find(a=>a.id===armyId)||(armies.length===1?armies[0]:null);
   const action=moves.includes(draftAction)?draftAction:moves[0];
+  const noPath=currentArmy&&data.march_routes&&!data.march_routes[currentArmy.at]?.[sectorId];
   const blocked=disabled||data.syncing;
-  const owner=sector?(sector.owner===null?'Дикие Земли':guildName(sector.owner)):'Разведданных нет';
+  const owner=sector?.ownership_lost?'Владение потеряно':sector?(sector.owner===null?'Дикие Земли':guildName(sector.owner)):'Разведданных нет';
   const canForm=!!moves.length&&(!data.armies.length||requestedAction?.action==='reinforce'&&
     Object.values(data.home_units||{}).some(count=>count>0));
 
@@ -88,7 +89,7 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
     if(!currentArmy||!action)return;
     order('move',{army:currentArmy.id,sector:sectorId,action},
       `${marchActions[action]} ${sectorId}`,
-      `Отряд ${currentArmy.name||currentArmy.id} · ${formatArmy(currentArmy.at)} → ${sectorId}.`);
+      describeMarch?.(currentArmy,sectorId,action)||`Отряд ${currentArmy.name||currentArmy.id} · ${formatArmy(currentArmy.at)} → ${sectorId}.`);
   };
 
   return <FrontierSectorPanel sector={sectorId}
@@ -121,7 +122,8 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
         <Form.Select id={actionSelectId} value={action} onChange={event=>setDraftAction(event.target.value)}>
           {moves.map(kind=><option value={kind} key={kind}>{marchActions[kind]}</option>)}
         </Form.Select>
-        <Button type="submit" disabled={blocked||!currentArmy}>Подготовить приказ</Button>
+        {noPath&&<p>Нет известного пути. Проверьте владения и право прохода.</p>}
+        <Button type="submit" disabled={blocked||!currentArmy||!!noPath}>Подготовить приказ</Button>
       </form>}
       {canForm&&<Button variant="outline-secondary" disabled={blocked} className="frontier-sector-wide" onClick={onFormArmy}>
         Сформировать отряд

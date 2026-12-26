@@ -28,6 +28,7 @@ export function mapOperations(strategy) {
     }
   }
   for (const caravan of strategy?.caravans || []) {
+    if (!caravan.at) continue;
     operations.push({key:`caravan:${caravan.id}`, kind:'caravan', name:'Караван', at:caravan.at,
       target:caravan.target, status:caravan.status, route:caravan.status === 'moving' ? caravan : null});
   }

@@ -2,6 +2,8 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {Alert, Button, Form} from 'react-bootstrap';
 import api from '../../http/apiClient';
 import FrontierCommand from './FrontierCommand';
+import {locationName} from './FrontierOperations';
+import {LandmarkCard} from './FrontierLandmarks';
 import FrontierBattleReport from './FrontierBattleReport';
 import FrontierMap from './FrontierMap';
 import {FrontierSectorPanel} from './FrontierSectorActions';
@@ -34,6 +36,7 @@ export default function FrontierPolygon() {
   const [error, setError] = useState('');
   const [neutralError, setNeutralError] = useState('');
   const [notice, setNotice] = useState('');
+  const [guildError, setGuildError] = useState('');
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState(null);
 
@@ -58,7 +61,7 @@ export default function FrontierPolygon() {
     try {
       const response = await api.post(endpoint + '/' + path, path === 'start' ? {} : body, {timeout: 85000});
       await reload(guildId);
-      if (path !== 'order') setNotice(response.data.message || '');
+      if (path !== 'order' && path !== 'advance') setNotice(response.data.message || '');
       return response;
     } finally {
       setBusy(false);
@@ -76,10 +79,12 @@ export default function FrontierPolygon() {
   const map = data?.map;
   const neutral = map?.armies.filter(unit => unit.owner === null) || [];
   const selected = map?.sectors.find(cell => cell.id === sector);
+  const landmark = map?.landmarks?.catalogue?.find(site=>site.sector_id===sector);
+  const blockedSite = selected?.features?.length || selected?.battle || map?.armies.some(unit=>unit.at===sector);
   const selectedArmy = neutral.find(unit => unit.id === army);
   const nameOf = owner => map?.guilds.find(guild => guild.id === owner)?.name || 'Нейтралы';
   const submitGuildOrder = ({request_id, ...order}) => apply('order', order, request_id);
-  const chooseSector = cell => {setSector(cell);setCaravan('');setBaseGuildId('');setCastleGuildId('');setNeutralError('');};
+  const chooseSector = cell => {setGuildError('');setSector(cell);setCaravan('');setBaseGuildId('');setCastleGuildId('');setNeutralError('');};
   const commandNeutral = id => {
     const unit=neutral.find(row=>row.id===id);
     if(!unit)return;
@@ -88,6 +93,7 @@ export default function FrontierPolygon() {
     setAction(unit.status==='march'?'stop':'patrol');
     setChoosingNeutral(true);
   };
+  const completedBattles=new Set((data?.events||[]).filter(event=>event.winner!==undefined).map(event=>event.battle));
   const latestBattle=[...(data?.events||[])].reverse().find(event=>event.battle&&event.winner!==undefined);
   const bases = map?.bases.filter(base => base.entries.includes(sector)) || [];
   const baseTarget = bases.find(base => String(base.guild_id) === baseGuildId) || (bases.length === 1 ? bases[0] : null);
@@ -122,6 +128,8 @@ export default function FrontierPolygon() {
       {selected.owner === null && <Button variant="outline-secondary" disabled={busy}
         onClick={() => {setOrigin(sector);setArmy('');setAction('patrol');setChoosingNeutral(true);}}>Выбрать источником</Button>}
     </div>
+    {selected.features?.map(feature=><p key={feature.code||feature.name}>{feature.name}</p>)}
+    {landmark && <LandmarkCard site={landmark} owned={false} />}
     {selected.farm && <p>{selected.farm.resource==='food'?'Ферма':'Источник эссенции'} · уровень {selected.farm.level}/3.</p>}
     {castle && <details className="frontier-polygon-instructions">
       <summary>Подготовить замок для теста</summary>
@@ -201,7 +209,7 @@ export default function FrontierPolygon() {
       <div className="frontier-polygon-toolbar">
         <Form.Group controlId="polygon-side" className="frontier-polygon-perspective">
           <Form.Label>Управление</Form.Label>
-          <Form.Select value={guildId} disabled={busy} onChange={event => setGuildId(event.target.value)}>
+          <Form.Select value={guildId} disabled={busy} onChange={event => {setNotice('');setError('');setGuildId(event.target.value);}}>
             <option value="">Обзор и нейтралы</option>
             {map.guilds.map(guild => <option key={guild.id} value={guild.id}>{guild.name}</option>)}
           </Form.Select>
@@ -232,6 +240,8 @@ export default function FrontierPolygon() {
         <div className="frontier-command-card">
           <h3>Тестовая гильдия</h3>
           <p>Укажите свободный сектор на карте. Гильдия получит поселение, бойцов ближайшей фракции и запасы.</p>
+          {guildError && <Alert role="alert" variant="danger">{guildError}</Alert>}
+          {blockedSite && <p>Для поселения выберите сектор без особого объекта, боя и отряда.</p>}
           <div className="frontier-command-fields">
             <Form.Group controlId="polygon-guild-name">
               <Form.Label>Название гильдии</Form.Label>
@@ -241,16 +251,22 @@ export default function FrontierPolygon() {
               <Form.Label>Выбранный сектор</Form.Label>
               <Form.Control readOnly value={sector} placeholder="Выберите на карте"/>
             </Form.Group>
-            <Button disabled={busy || !selected || selected.owner !== null || !name.trim()}
-              onClick={async () => {if (await submit('guild', {name, sector})) setName('');}}>Создать гильдию</Button>
+            <Button disabled={busy || !selected || selected.owner !== null || !!blockedSite || !name.trim()}
+              onClick={async () => {
+                setGuildError('');
+                try {await apply('guild', {name, sector});setName('');}
+                catch(e){setGuildError(message(e));}
+              }}>Создать гильдию</Button>
           </div>
           {selected && <p>{selected.id} · {elements[selected.element]?.name || selected.element} · {nameOf(selected.owner)}</p>}
         </div>
         <div className="frontier-command-card">
           <h3>Донесения полигона</h3>
-          {data.events.length ? <ul>{[...data.events].reverse().map(event => <li key={event.id}>
-            {date(event.at)} · {event.title} {event.sector || event.target || ''}
-            {event.battle && <> <Button variant="link" onClick={() => showReport(event.battle)}>Отчёт о бое</Button></>}
+          {data.events.length ? <ul>{[...data.events].reverse().filter(event=>!completedBattles.has(event.battle)||event.winner!==undefined||event.recruitment_essence>0).map(event => <li key={event.id}>
+            {date(event.at)} · {event.title} {event.sector || locationName(event.target) || ''}
+            {event.winner!==undefined&&` · ${event.winner===1?'Победили атакующие':event.winner===2?'Победили защитники':'Ничья'}`}
+            {event.controller!==undefined&&` · Владелец ${nameOf(event.controller)}`}
+            {event.battle && !event.recruitment_essence && <> <Button variant="link" onClick={() => showReport(event.battle)}>Отчёт о бое</Button></>}
           </li>)}</ul> : <p>Событий пока нет.</p>}
         </div>
       </>}
