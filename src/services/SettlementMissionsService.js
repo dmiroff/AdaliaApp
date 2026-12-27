@@ -196,7 +196,7 @@ class SettlementMissionsService {
    * @param {Array<number>} playerIds - ID игроков в группе
    * @param {number} towerLevel - Уровень башни
    */
-  async startDungeonMission(guildId, leaderId, playerIds, towerLevel) {
+  async startDungeonMission(guildId, leaderId, playerIds, towerLevel, difficulty = 'normal') {
     try {
       const headers = getAuthHeaders();
       if (!headers.Authorization) {
@@ -220,7 +220,8 @@ class SettlementMissionsService {
         {
           leader_id: leaderId,
           player_ids: playerIds,
-          tower_level: towerLevel || 1
+          tower_level: towerLevel || 1,
+          difficulty
         },
         { headers }
       );

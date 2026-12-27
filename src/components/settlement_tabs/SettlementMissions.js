@@ -9,7 +9,7 @@ import { observer } from "mobx-react-lite";
 import { toJS } from 'mobx';
 import { Context } from "../../index";
 import SettlementMissionsService from "../../services/SettlementMissionsService";
-import DungeonGroupModal from '../modals/DungeonGroupModal';
+import DungeonGroupModal, { dungeonModes } from '../modals/DungeonGroupModal';
 import AgentMissionModal from '../modals/AgentMissionModal';
 import SettlementDetailsModal from '../modals/SettlementDetailsModal';
 import { safeToString, translateSkill, getSkillIcon, getRegionInfo, getAgentTypeInfo, getMissionStatusBadge, formatTimeRemaining } from '../../utils/missionUtils';
@@ -327,7 +327,7 @@ const SettlementMissions = observer(() => {
   }, [hasGuild, hasTower, loadMissionData]);
 
   // ========== ОБРАБОТЧИКИ ==========
-  const handleStartDungeon = async () => {
+  const handleStartDungeon = async (difficulty) => {
     if (!hasGuild) {
       showNotification('error', 'Вы не состоите в гильдии');
       return;
@@ -360,11 +360,12 @@ const SettlementMissions = observer(() => {
           guildId,
           leaderId,
           selectedPlayers.map(p => p.id),
-          towerLevel
+          towerLevel,
+          difficulty
         );
 
         if (response.success) {
-          showNotification('success', 'Группа отправлена в подземелье!');
+          showNotification('success', `Приглашения отправлены. ${dungeonModes[difficulty]}`);
           if (response.data?.dungeon_run_id) {
             showNotification('info', `ID прохождения: ${response.data.dungeon_run_id}`);
           }
@@ -819,6 +820,7 @@ const SettlementMissions = observer(() => {
                           <tr key={group.id}>
                             <td className="fantasy-text-dark">
                               <strong>{group.dungeon_name || group.dungeon_id}</strong>
+                              <div className="small">{dungeonModes[group.difficulty || 'normal']}</div>
                               <div className="small fantasy-text-muted">
                                 ID: {group.id}
                               </div>

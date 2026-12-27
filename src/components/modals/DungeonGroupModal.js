@@ -1,5 +1,12 @@
+import { useState } from 'react';
 import { Row, Col, Modal, Button, Alert, Badge, Card, Spinner, ListGroup } from 'react-bootstrap';
 import '../settlement_tabs/SettlementMissions.css';
+
+export const dungeonModes = {
+  easy: 'Лёгкая · 75%',
+  normal: 'Нормальная · 100%',
+  hard: 'Высокая · 125%',
+};
 
 const DungeonGroupModal = ({
   show,
@@ -27,6 +34,7 @@ const DungeonGroupModal = ({
     missionLimits
   });
 
+  const [difficulty, setDifficulty] = useState('normal');
   const hasMissionLimits = missionLimits && typeof missionLimits.available !== 'undefined';
   const canStartMission = hasMissionLimits ? missionLimits.available > 0 : true;
   const noMissionsAvailable = hasMissionLimits && missionLimits.available <= 0;
@@ -58,7 +66,7 @@ const DungeonGroupModal = ({
       return;
     }
     try {
-      await handleStartDungeon();
+      await handleStartDungeon(difficulty);
     } catch (error) {
       console.error('Ошибка в handleStartClick:', error);
       showNotification('error', `Ошибка отправки: ${error.message}`);
@@ -69,6 +77,7 @@ const DungeonGroupModal = ({
     <Modal 
       show={show} 
       onHide={onHide}
+      onExited={() => setDifficulty('normal')}
       centered
       size="lg"
       contentClassName="bg-dark text-light fantasy-modal-content"
@@ -212,7 +221,7 @@ const DungeonGroupModal = ({
                           onClick={() => removePlayer(player)}
                           title="Удалить из группы"
                         >
-                          <i className="fas fa-times"></i>
+                          <span aria-hidden="true">×</span>
                         </Button>
                       </div>
                     </ListGroup.Item>
@@ -243,13 +252,30 @@ const DungeonGroupModal = ({
                     <div className="fantasy-text-dark small">Подземелье:</div>
                     <div className="fantasy-text-dark">
                       <i className="fas fa-dungeon me-2"></i>
-                      {selectedDungeon ? selectedDungeon.name : 'Будет выбрано случайное'}
-                    </div>
-                    <div className="small text-info mt-1">
-                      <i className="fas fa-chart-line me-1"></i>
-                      Сложность и время будут определены автоматически
+                      Башня выберет подземелье случайно
                     </div>
                   </div>
+                  <fieldset className="mt-3" disabled={loading}>
+                    <legend className="fantasy-text-dark fs-6 mb-2">Сложность и награды</legend>
+                    <div className="d-flex flex-wrap gap-2">
+                      {Object.entries(dungeonModes).map(([key, label]) => (
+                        <Button
+                          key={key}
+                          className="flex-fill"
+                          variant={difficulty === key ? 'warning' : 'outline-secondary'}
+                          style={difficulty === key ? { background: '#efc168', color: '#33230c', borderColor: '#805622', fontWeight: 700 } : undefined}
+                          aria-pressed={difficulty === key}
+                          onClick={() => setDifficulty(key)}
+                        >
+                          {difficulty === key && <span aria-hidden="true">✓ </span>}{label}
+                        </Button>
+                      ))}
+                    </div>
+                    <div className="small fantasy-text-dark mt-2">
+                      Режим действует весь поход. Лимит общий. В призовом топе участвуют
+                      группы на нормальной и высокой сложности.
+                    </div>
+                  </fieldset>
                   
                   {selectedPlayers.length < 3 && selectedPlayers.length > 0 && (
                     <Alert variant="warning" className="mt-3 mb-0 p-2 small fantasy-alert">
@@ -298,7 +324,7 @@ const DungeonGroupModal = ({
             <>
               <i className="fas fa-dungeon me-2"></i>
               <span className="fantasy-text-black">
-                {noMissionsAvailable ? "Лимит исчерпан" : `Отправить группу (${selectedPlayers.length} игроков)`}
+                {noMissionsAvailable ? "Лимит исчерпан" : `Пригласить группу (${selectedPlayers.length})`}
               </span>
             </>
           )}
