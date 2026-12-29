@@ -16,3 +16,11 @@
 .help-map{margin:24px 0}.help-map img{display:block;max-width:100%;height:auto;border:1px solid #b5a07c;border-radius:5px}.help-map figcaption{font:11px/1.6 system-ui,sans-serif;color:#7e6948;margin-top:8px}
 @media(max-width:767px){.game-help{margin-top:12px}.help-hero{padding:25px 20px;gap:17px}.help-hero__seal{width:45px;height:45px;font-size:30px}.help-hero__note{display:none}.help-hero p{font-size:12px;line-height:1.6}.help-hero .help-eyebrow{font-size:8px;letter-spacing:.13em}.help-search{padding:20px 18px 15px}.help-categories{padding:0 18px 18px;gap:6px}.help-categories button{padding:8px 10px;font-size:11px}.help-layout{grid-template-columns:minmax(0,1fr)}.help-index{position:static;padding:15px 10px;border-bottom:1px solid #cbb997}.help-index ul{max-height:230px}.help-index a{padding:10px 12px;font-size:14px}.help-index__heading{padding-bottom:8px}.help-article{border-left:0;padding:24px 20px;min-height:380px}.help-article__body{font-size:15px;line-height:1.8}.help-article__breadcrumb{margin-bottom:18px}.help-copy{font-size:10px;padding:7px}.help-related a{font-size:11px;min-height:40px}.help-article__heading{gap:8px}.help-article h2{font-size:27px}}
 @media(prefers-reduced-motion:reduce){.game-help *{scroll-behavior:auto!important}}
+.help-article__body h3 {
+  margin: 1.4em 0 .45em;
+  font-size: 1.15em;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #633d18;
+}
+.help-article__body h3:first-child { margin-top: 0; }

@@ -14,16 +14,18 @@ const kindNames = { guide: 'Раздел', attribute: 'Атрибут', skill: '
   trauma: 'Травма', injury: 'Повреждение', profession: 'Ремесло', condition: 'Состояние' };
 
 function HelpText({ text, glossary, currentId, onPreview }) {
-  return text.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>
-    {splitHelpTerms(paragraph, glossary, currentId).map((part, partIndex) => typeof part === 'string' ? part
-      : <button key={partIndex} type="button" className="help-term" aria-haspopup="dialog"
-          aria-label={`Подробнее: ${part.text}`}
-          onMouseEnter={event => onPreview(part.topic, event.currentTarget, 'hover')}
-          onFocus={event => onPreview(part.topic, event.currentTarget, 'focus')}
-          onClick={event => onPreview(part.topic, event.currentTarget, 'click')}>
-          {part.text}
-        </button>)}
-  </p>);
+  return text.split(/\n\s*\n/).map((paragraph, index) => paragraph.startsWith('## ')
+    ? <h3 key={index}>{paragraph.slice(3)}</h3>
+    : <p key={index}>
+        {splitHelpTerms(paragraph, glossary, currentId).map((part, partIndex) => typeof part === 'string' ? part
+          : <button key={partIndex} type="button" className="help-term" aria-haspopup="dialog"
+              aria-label={`Подробнее: ${part.text}`}
+              onMouseEnter={event => onPreview(part.topic, event.currentTarget, 'hover')}
+              onFocus={event => onPreview(part.topic, event.currentTarget, 'focus')}
+              onClick={event => onPreview(part.topic, event.currentTarget, 'click')}>
+              {part.text}
+            </button>)}
+      </p>);
 }
 
 export default function Help() {
