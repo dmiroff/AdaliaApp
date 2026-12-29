@@ -255,7 +255,11 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   const path=routeTo(troop,destination);
   const title=`Отряд ${troop.name||troop.id} · ${locationName(troop.at)} → ${destination}.`;
   const site=data.landmarks?.owned?.find(s=>s.sector_id===troop.at&&s.supplied);
-  const warning=site?` Проверьте гарнизон «${site.name}». Без снабжённого отряда бонус отключится.`:'';
+  const siteWarning=site?` Проверьте гарнизон «${site.name}». Без снабжённого отряда бонус отключится.`:'';
+  const expansionWarning=kind==='capture'&&ownSectors.length===10
+    ? ' Это будет 11-й сектор. Если стихия потеряла 20% земель, нейтралы смогут совершать вылазки каждые 12 часов и нападать на поселение раз в сутки даже без замка. Проверьте гарнизон.'
+    : '';
+  const warning=siteWarning+expansionWarning;
   if(!path)return title+warning;
   const seconds=(path.length-1)*60;
   const target=data.sectors.find(cell=>cell.id===destination);
@@ -516,7 +520,9 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     <Select label="Охрана закупки" value={purchase.escort}
      onChange={escort=>setPurchase(draft=>({...draft,escort}))}>{escortOptions}</Select>
     <p>Цена: {n(purchaseCost)} монет. Доставка физическим караваном.</p>
-    {routeBlocked&&<p>Нет пути для доставки из Фаргоса. Проверьте право прохода или выберите другую охрану.</p>}
+    {routeBlocked&&<p>Нет пути для доставки из Фаргоса. {purchase.escort&&data.purchase_routes.direct
+      ? 'Охрана не может войти в Фаргос. Договоритесь о проходе или закажите доставку без охраны.'
+      : 'Проверьте право прохода по пути к поселению.'}</p>}
     <Button disabled={routeBlocked||!Number.isInteger(Number(purchase.amount))||Number(purchase.amount)<1||Number(purchase.amount)>1000000||purchaseCost>(data.balances?.gold??Infinity)} onClick={()=>order('buy',{...purchase,amount:Number(purchase.amount)},'Купить с доставкой',
      `${n(purchaseCost)} монет из казны. Груз можно потерять по пути.`)}>Заказать поставку</Button>
    </>}

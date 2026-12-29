@@ -333,6 +333,39 @@ test('ordering a purchase uses its own quantities and resources after editing tr
  }));
 });
 
+test('a capture order warns about raids on the eleventh sector',async()=>{
+ const lands=Array.from({length:10},(_,i)=>({id:'Г0'+i,owner:0,daily:{},stock:{}}));
+ api.get.mockResolvedValue({data:{...fixture,
+  sectors:[...lands,{id:'Л050',owner:null,daily:{},stock:{}}],
+  armies:[{id:'a1',name:'Дозор',at:'Г00',status:'idle',units:{39:10}}],
+  march_routes:{Г00:{Л050:['Г00','Л050']}}
+ }});
+ await render();
+ await click('Выбрать Л050');
+ await click('Отправить отряд');
+ await click('Подготовить приказ');
+ const dialog=document.querySelector('[role="dialog"]');
+ expect(dialog.textContent).toContain('11-й сектор');
+ expect(dialog.textContent).toContain('каждые 12 часов');
+ expect(dialog.textContent).toContain('даже без замка');
+ expect(api.post).not.toHaveBeenCalled();
+});
+
+test('an escort blocked at Fargos can be removed before ordering',async()=>{
+ api.get.mockResolvedValue({data:{...fixture,purchase_routes:{direct:true,escort:false},
+  armies:[{id:'a1',name:'Дозор',at:'base:0',status:'idle',units:{39:10}}]}});
+ await render();
+ await click('Поставки и торговля');
+ await act(async()=>Simulate.change(field('Купить единиц'),{target:{value:'10'}}));
+ const escort=[...container.querySelectorAll('label')].find(l=>l.textContent==='Охрана закупки').control;
+ await act(async()=>Simulate.change(escort,{target:{value:'a1'}}));
+ expect(container.textContent).toContain('Охрана не может войти в Фаргос.');
+ expect(button('Заказать поставку').disabled).toBe(true);
+ await act(async()=>Simulate.change(escort,{target:{value:''}}));
+ expect(button('Заказать поставку').disabled).toBe(false);
+ expect(api.post).not.toHaveBeenCalled();
+});
+
 test('a blocked Fargos route is shown before a supply order', async()=>{
  api.get.mockResolvedValue({data:{...fixture, purchase_routes:{direct:false,escort:true}}});
  await render();await click('Поставки и торговля');
