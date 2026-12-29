@@ -63,7 +63,7 @@ export default function FrontierObservation({stageB=false,enabled=isFrontierObse
    </Tab>
    <Tab eventKey="supply" title="Казна и караваны">
     {stageB?<p>Казна и обеспечение доступны во вкладке «Экономика». Караваны относятся к следующей стадии.</p>:<><p>Казначейство новой системы ещё не открыто: далеоны понадобятся для оформления дипломатии, монеты — для жалованья. Здесь средства не списываются.</p>
-    {data?.available&&<><p>Предварительное содержание в казармах за сутки: {fmt(data.maintenance_preview.food_day)} провианта, {fmt(data.maintenance_preview.essence_day)} эссенции, {fmt(data.maintenance_preview.gold_day)} монет.</p><p>При включении провианта: разовое обеспечение на {data.bootstrap_preview.days} суток — {fmt(data.bootstrap_preview.food)} еды и {fmt(data.bootstrap_preview.essence)} эссенции. Сейчас это расчёт, запас ещё не выдан.</p></>}</>}
+    {data?.available&&<><p>Предварительное содержание в казармах за сутки: {fmt(data.maintenance_preview.food_day)} провианта, {fmt(data.maintenance_preview.essence_day)} эссенции.</p><p>При включении провианта: разовое обеспечение на {data.bootstrap_preview.days} суток — {fmt(data.bootstrap_preview.food)} еды и {fmt(data.bootstrap_preview.essence)} эссенции. Сейчас это расчёт, запас ещё не выдан.</p></>}</>}
     <p>Добыча проверяется каждый час. В полночь караваны забирают остаток местного склада за вычетом выбранного резерва гарнизона. Охрана выделяется отдельно; возможны нападения местных и воюющих гильдий.</p>
     <p>Пропускную способность поставок и усталость в первый выпуск не включаем. Некрополь получает отдельное обеспечение эссенцией; одна подходящая постройка остальных поселений будет производить провиант вместо прежнего ресурса.</p>
    </Tab>

@@ -168,6 +168,8 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
  const [supply, setSupply] = useState({resource: 'food', amount: '', escort: ''});
  const [availableOnly,setAvailableOnly]=useState(false);
  const [trade, setTrade] = useState({resource: 'food', amount: '', escort: ''});
+ const [unitSale, setUnitSale] = useState('');
+ const unitsForSale=data?.trade_units||{};
  const [sectorEscort,setSectorEscort]=useState(null);
  const [farmChoice,setFarmChoice]=useState(null);
  const [other,setOther]=useState(''),[contract,setContract]=useState('nap'),[objective,setObjective]=useState('sector'),[resource,setResource]=useState('food'),[amount,setAmount]=useState(''),[price,setPrice]=useState(''),[roadTo,setRoadTo]=useState('');
@@ -203,7 +205,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
    if(args.army)setArmy(args.army);
    if(kind==='buy')setPurchase(draft=>({...draft,amount:''}));
    if(kind==='supply')setSupply(draft=>({...draft,amount:''}));
-   if(kind==='offer_trade'){setTrade(draft=>({...draft,amount:''}));setPrice('');}
+   if(kind==='offer_trade'){setUnitSale('');setTrade(draft=>({...draft,amount:''}));setPrice('');}
    if(kind==='form_army'){
     setUnits({});setName('');
     if(result.data.id)setArmy(result.data.id);
@@ -508,7 +510,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   </>}
   {tab==='supply'&&<>
    <h3>Караваны</h3>{data.caravans.length?data.caravans.map(c=><div className="frontier-command-card" key={c.id}><strong>{c.id} · {guild(c.owner)}</strong><p>{c.incoming_trade?'Ваша покупка':locationName(c.at)} → {locationName(c.target)} · {statuses[c.status]}
-    {c.incoming_trade?c.eta&&` · Ожидается ${attackTime(c.eta)}`: ` · Переход: ${when(c.next)}`}</p><p><Cargo values={c.cargo}/></p><p>{c.escort?`Охрана: ${c.escort}`:'Без охраны'}</p>{manage&&!c.incoming_trade&&c.owner!==data.guild_id&&<Button disabled={!army} onClick={()=>order('intercept',{army,caravan:c.id},'Перехватить караван','Нужна война с его владельцем и наблюдение в секторе.')}>Перехватить выбранной армией</Button>}{manage&&c.owner===data.guild_id&&c.status==='held'&&<Button onClick={()=>order('reroute_caravan',{caravan:c.id},'Повторить поиск пути каравана')}>Продолжить доставку</Button>}</div>):<p>Караванов в наблюдении нет.</p>}
+    {c.incoming_trade?c.eta&&` · Ожидается ${attackTime(c.eta)}`: ` · Переход: ${when(c.next)}`}</p><p>{c.troops&&Object.keys(c.troops).length>0?Object.entries(c.troops).map(([id,count])=>`${data.unit_names[id]||id} × ${n(count)}`).join(', '):<Cargo values={c.cargo}/>}</p><p>{c.escort?`Охрана: ${c.escort}`:'Без охраны'}</p>{manage&&!c.incoming_trade&&c.owner!==data.guild_id&&<Button disabled={!army} onClick={()=>order('intercept',{army,caravan:c.id},'Перехватить караван','Нужна война с его владельцем и наблюдение в секторе.')}>Перехватить выбранной армией</Button>}{manage&&c.owner===data.guild_id&&c.status==='held'&&<Button onClick={()=>order('reroute_caravan',{caravan:c.id},'Повторить поиск пути каравана')}>Продолжить доставку</Button>}</div>):<p>Караванов в наблюдении нет.</p>}
    {leader&&<>
     <h3>Закупка в Фаргосе</h3>
     <div className="frontier-command-fields">
@@ -544,6 +546,12 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
      <Select label="Покупатель" value={other} onChange={setOther}><option value="">Выберите гильдию</option>
       {data.guilds.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
      </Select>
+     {Object.keys(unitsForSale).length>0&&<Select label="Вид поставки" value={unitSale}
+      onChange={unit=>{setUnitSale(unit);setTrade(draft=>({...draft,amount:''}));}}>
+      <option value="">Ресурсы</option>
+      {Object.entries(unitsForSale).map(([id,count])=><option key={id} value={id}>{data.unit_names[id]||id} · {n(count)} в гарнизоне</option>)}
+     </Select>}
+     {!unitSale&&<>
      {data.trade_stock&&<label><input type="checkbox" checked={availableOnly} onChange={e=>{
       setAvailableOnly(e.target.checked);
       if(e.target.checked&&!data.trade_stock[trade.resource]){
@@ -554,17 +562,18 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
      <Select label="Товар" value={trade.resource}
       onChange={resource=>setTrade(draft=>({...draft,resource}))}>{resourceOptions.filter(option=>!availableOnly||data.trade_stock?.[option.props.value]>0)}</Select>
      {data.trade_stock&&<p>В наличии {n(data.trade_stock[trade.resource])}</p>}
-     <NumberField label="Товар, единиц" value={trade.amount}
+     </>}
+     <NumberField label={unitSale?'Бойцов':'Товар, единиц'} value={trade.amount}
       onChange={amount=>setTrade(draft=>({...draft,amount}))} min={1}/>
      <NumberField label="Общая цена, монет" value={price} onChange={setPrice} min={1}/>
     </div>
     <Select label="Охрана торговой поставки" value={trade.escort}
      onChange={escort=>setTrade(draft=>({...draft,escort}))}>{escortOptions}</Select>
-    <Button disabled={other===''||!Number.isInteger(Number(trade.amount))||Number(trade.amount)<=0||Number(trade.amount)>(data.trade_stock?data.trade_stock[trade.resource]||0:Infinity)||!Number.isInteger(Number(price))||Number(price)<=0} onClick={()=>order('offer_trade',
-     {...trade,guild:Number(other),amount:Number(trade.amount),price:Number(price)},'Предложить торговую поставку',
-     'Товар резервируется на сутки. После принятия покупателем он отправится караваном.')}>Предложить сделку</Button>
+    <Button disabled={other===''||!Number.isInteger(Number(trade.amount))||Number(trade.amount)<=0||Number(trade.amount)>(unitSale?unitsForSale[unitSale]||0:data.trade_stock?data.trade_stock[trade.resource]||0:Infinity)||!Number.isInteger(Number(price))||Number(price)<=0} onClick={()=>order('offer_trade',
+     {...(unitSale?{unit:unitSale,escort:trade.escort}:trade),guild:Number(other),amount:Number(trade.amount),price:Number(price)},'Предложить торговую поставку',
+     unitSale?'Бойцы резервируются на сутки. Покупатель платит при принятии. Бойцы прибудут в его гарнизон после доставки каравана.':'Товар резервируется на сутки. После принятия покупателем он отправится караваном.')}>Предложить сделку</Button>
    </>}
-   {(data.trades||[]).map(t=><div key={t.id} className="frontier-command-card"><p>{guild(t.seller)} → {guild(t.buyer)}: {resourceNames[t.resource]||t.resource} ×{n(t.amount)}, {n(t.price)} монет · {statuses[t.status]||t.status}</p>{leader&&t.status==='offered'&&<>{t.buyer===data.guild_id&&<Button onClick={()=>order('accept_trade',{trade:t.id},'Принять поставку',`Списать ${n(t.price)} монет. Товар прибудет караваном.`)}>Принять</Button>}<Button onClick={()=>order('cancel_trade',{trade:t.id},'Отклонить или отменить поставку','Зарезервированный товар вернётся продавцу.')}>Отменить</Button></>}</div>)}
+   {(data.trades||[]).map(t=><div key={t.id} className="frontier-command-card"><p>{guild(t.seller)} → {guild(t.buyer)}: {t.unit_name||resourceNames[t.resource]||t.resource} ×{n(t.amount)}, {n(t.price)} монет · {statuses[t.status]||t.status}</p>{leader&&t.status==='offered'&&<>{t.buyer===data.guild_id&&<Button onClick={()=>order('accept_trade',{trade:t.id},'Принять поставку',`Списать ${n(t.price)} монет. ${t.unit?'Бойцы прибудут в гарнизон':'Товар прибудет'} караваном.`)}>Принять</Button>}<Button onClick={()=>order('cancel_trade',{trade:t.id},'Отклонить или отменить поставку',t.unit?'Бойцы вернутся в гарнизон продавца.':'Зарезервированный товар вернётся продавцу.')}>Отменить</Button></>}</div>)}
   </>}
   {tab==='wars'&&<>
    {leader&&<><div className="frontier-command-fields"><Select label="Другая гильдия" value={other} onChange={setOther}><option value="">Выберите гильдию</option>{data.guilds.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select><Select label="Договор" value={contract} onChange={setContract}>{Object.entries(treaties).filter(([id])=>id!=='truce').map(([id,title])=><option key={id} value={id}>{title}</option>)}</Select></div><Button disabled={other===''} onClick={()=>order('propose_treaty',{guild:Number(other),type:contract},`Предложить: ${treaties[contract]}`,'100 далеонов резервируются до принятия. При отказе или истечении срока возвращаются.')}>Предложить договор</Button>
@@ -577,7 +586,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   {tab==='treasury'&&(polygon?<div className="frontier-command-card">
    <h3>Казна тестовой гильдии</h3>
    <Cargo values={Object.fromEntries(['gold','daleons','food','essence'].map(resource=>[resource,data.account[resource]]))}/>
-   <p>Долг по жалованью {n(data.account.wage_debt)} монет. Влияние {n(data.influence)}.</p>
+   <p>Влияние {n(data.influence)}.</p>
    <h3>Склад поселения</h3><Cargo values={data.storage}/>
   </div>:<FrontierEconomy full enabled={enabled}/>)}
   {tab==='journal'&&<><h3>Последние донесения</h3>{data.recruitment&&<p>Эссенция найма: {n(data.recruitment.current)} / {n(data.recruitment.capacity)}. Награды в резерве: {n(data.recruitment.pending_rewards)}. За победу — {n(data.recruitment.battle_reward_percent)}% стоимости погибших врагов; раненые и призванные не учитываются. Резерв поступает по мере освобождения места.</p>}{[...data.events].reverse().filter(e=>!completedBattles.has(e.battle)||e.winner!==undefined||e.recruitment_essence>0).map(e=><div key={e.id} className="frontier-command-card"><strong>{e.title}</strong><p>{when(e.at)}{e.sector?` · ${e.sector}`:''}{e.target?` → ${locationName(e.target)}`:''}{e.score!==undefined?` · Счёт ${n(e.score)}`:''}</p>{e.recruitment_essence>0&&<p>Эссенция найма за бой: +{n(e.recruitment_essence)}</p>}{e.cargo&&<p><Cargo values={Object.fromEntries(Object.entries(e.cargo).map(([k,v])=>[k,v/1e6]))}/></p>}{e.winner!==undefined&&<p>{e.winner===1?'Победили атакующие':e.winner===2?'Победили защитники':'Ничья'}

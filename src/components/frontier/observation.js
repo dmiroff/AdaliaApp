@@ -32,7 +32,7 @@ export function buildObservation(settlement,player,catalog){
   if(!amount)continue;
   const m=catalog[id];count+=amount;
   if(!m){warnings.push(`Нет проверенного профиля существа ${id}`);rows.push({id,name:unit.name||id,count:amount,power:null,command_weight:null});continue;}
-  const power=unitPower(m)*amount,w=n(m.command_weight,1)*amount,f=n(m.ration_day,1)*amount*.75,e=n(m.essence_day)*amount*.75,g=n(m.wage_day,10)*amount;
+  const power=unitPower(m)*amount,w=n(m.command_weight,1)*amount,f=n(m.ration_day,1)*amount*.75,e=n(m.essence_day)*amount*.75,g=0;
   total+=power;load+=w;food+=f;essence+=e;gold+=g;
   rows.push({id,name:unit.name||m.name||id,count:amount,power,command_weight:w,food_day:f,essence_day:e,gold_day:g});
  }

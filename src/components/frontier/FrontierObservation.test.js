@@ -15,7 +15,7 @@ afterEach(async()=>{await act(async()=>root.unmount());container.remove();});
 test('same hand-calculated contract as the server and no mutation',()=>{
  const before=JSON.stringify(settlement),o=buildObservation(settlement,player,catalog);
  expect(o.power).toBe(88);expect(o.roster_count).toBe(5);expect(o.command_load).toBe(8);
- expect(o.maintenance_preview).toEqual({food_day:1.5,essence_day:1.125,gold_day:80,provisional:true});
+ expect(o.maintenance_preview).toEqual({food_day:1.5,essence_day:1.125,gold_day:0,provisional:true});
  expect(o.bootstrap_preview).toEqual({days:5,food:8,essence:6,credited:false});expect(JSON.stringify(settlement)).toBe(before);
  expect(playerCapacity(player).capacity).toBe(93);expect(heroCapacity({skills:{overseer:3,trainer:2,pragmatic:4}}).capacity).toBe(96);
 });

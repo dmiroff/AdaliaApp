@@ -36,11 +36,10 @@ export default function FrontierEconomy({full=false,enabled=isFrontierObservatio
     <h3>{data.guild_name}</h3>
     {a.status!=='active'&&<Alert variant="warning">Начисления приостановлены: {(a.warnings||[]).join(' ')}</Alert>}
     <div className="frontier-summary"><span>Провиант: <strong>{fmt(a.food)}</strong></span><span>Эссенция содержания: <strong>{fmt(a.essence)}</strong></span><span>Казна: <strong>{fmt(a.gold)} монет · {fmt(a.daleons)} далеонов</strong></span></div>
-    <p>За сутки: {fmt(d.food_need)} провианта, {fmt(d.essence_need)} эссенции и {fmt(d.gold_need)} монет жалованья. Готовность по обеспечению: {fmt(a.readiness*100)}%.</p>
+    <p>За сутки: {fmt(d.food_need)} провианта, {fmt(d.essence_need)} эссенции. Готовность по обеспечению: {fmt(a.readiness*100)}%.</p>
     <p>Производство: {data.production.name||'Первая постройка найма'} — {fmt(data.production.food_day)} провианта и {fmt(data.production.essence_day)} эссенции в сутки вместо прежнего ресурса.</p>
     <p className="frontier-note">Эссенция содержания отделена от сердца поселения и найма. Проверка каждый час; старые боевые параметры не меняются. Готовность походных отрядов зависит от их собственного обеспечения.</p>
     <p>Стартовый запас на {a.bootstrap.days} суток: {a.bootstrap.credited?'выдан однократно':'ещё не выдан'} — {fmt(a.bootstrap.food)} провианта, {fmt(a.bootstrap.essence)} эссенции. Последний расчёт: {date(a.last_settled)}.</p>
-    {a.wage_debt>0&&<Alert variant="warning">Долг по жалованью: {fmt(a.wage_debt)} монет. Новые взносы монет сначала погашают долг.</Alert>}
     {(a.food_ratio<1||a.essence_ratio<1)&&<Alert variant="warning">Обеспечения не хватило на последний расчётный интервал. Пополните запас. Мгновенной гибели гарнизона нет.</Alert>}
     <h3>Казначейство</h3><p>У персонажа: {fmt(data.wallet.gold)} монет и {fmt(data.wallet.daleons)} далеонов.</p>
     <div className="frontier-route-fields"><Form.Group><Form.Label htmlFor="frontier-currency">Валюта</Form.Label><Form.Select id="frontier-currency" value={currency} onChange={e=>setCurrency(e.target.value)}><option value="gold">Монеты</option><option value="daleons">Далеоны</option></Form.Select></Form.Group><Form.Group><Form.Label htmlFor="frontier-amount">Количество для казны</Form.Label><Form.Control id="frontier-amount" type="number" min="1" max="1000000000" value={amount} onChange={e=>setAmount(e.target.value)}/></Form.Group></div>
