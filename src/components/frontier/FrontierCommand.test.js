@@ -160,7 +160,7 @@ test('incoming attacks show Moscow time, known troops and an actionable unscoute
   armies:[{id:'a1',name:'Резерв',at:'base:0',status:'idle',units:{39:10}}],
   incoming_attacks:[
    {id:'siege',action:'siege',label:'Твердыня',sector:'Л051',defender_guild_id:0,attacker_guild_id:null,attack_at:attackAt+3600,troops:null},
-   {id:'raid',action:'raid_base',label:'Поселение',sector:'Л050',defender_guild_id:0,attacker_guild_id:1,attack_at:attackAt,troops:37,defenders_joined:2}
+   {id:'raid',action:'raid_base',label:'Поселение',sector:'Л050',defender_guild_id:0,attacker_guild_id:null,attack_at:attackAt,troops:37}
   ]};
  api.get.mockResolvedValue({data:ready});
  await render();
@@ -168,9 +168,9 @@ test('incoming attacks show Moscow time, known troops and an actionable unscoute
  const [raid,siege]=incoming.querySelectorAll('li');
  expect(raid.textContent).toContain('Набег на поселение');
  expect(raid.textContent).toContain('Поселение (Л050)');
- expect(raid.textContent).toContain('Нападающие: Соседи');
+ expect(raid.textContent).toContain('Нападающие: Местные войска');
  expect(raid.textContent).toContain('Бойцов: 37');
- expect(raid.textContent).toContain('Записались на защиту · 2');
+ expect(raid.textContent).not.toContain('Записались на защиту');
  expect(raid.textContent).toContain('Осталось 30 мин');
  expect(raid.querySelector('time').textContent).toContain('11:30:00 МСК');
  expect(raid.querySelector('time').dateTime).toBe('2026-12-20T08:30:00.000Z');
@@ -514,16 +514,14 @@ const scenario = {...fixture,player_id:7,bases:[{guild_id:0,entries:['Л050']},{
  sectors:[{id:'Л050',owner:1,features:[],daily:{food:30}}],armies:[base],wars:[war],
  march_routes:{'base:0':{Л050:['base:0','Л050']}}};
 
-test('an assault uses the known reachable settlement entrance',async()=>{
+test('war offers no settlement raid even with a known reachable entrance',async()=>{
  api.get.mockResolvedValue({data:scenario});
  await render();
  await click('Армии');
  await act(async()=>armyButton('Дозор').click());
- await act(async()=>Simulate.change([...container.querySelectorAll('select')].find(x=>x.textContent.includes('Соседи')),{target:{value:'1'}}));
- expect(container.textContent).toContain('Ближайший доступный подход · Л050');
- await click('Набег на базу');
- await click('Подтвердить приказ');
- expect(api.post.mock.calls[0][1].args).toEqual({guild:1,army:'a1',sector:'Л050'});
+ expect(button('Набег на базу')).toBeUndefined();
+ expect(container.textContent).not.toContain('Поселение противника');
+ expect(api.post).not.toHaveBeenCalled();
 });
 
 test('a commander cannot leave or join their own army',async()=>{

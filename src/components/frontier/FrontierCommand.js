@@ -251,10 +251,6 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
  const options=data?.available&&sector?marchOptions(data,sector,selected):{moves:[]};
  const targetAction=options.moves.includes(action)?action:options.moves[0];
  const routeTo=(troop,destination)=>data.march_routes?.[troop?.at]?.[destination];
- const raidEntries=(data?.bases?.find(base=>base.guild_id===Number(other))?.entries||[])
-   .filter(id=>data.sectors.some(cell=>cell.id===id&&!cell.stale)&&routeTo(a,id))
-   .sort((left,right)=>routeTo(a,left).length-routeTo(a,right).length);
- const raidEntry=raidEntries[0];
  const describeMarch=(troop,destination,kind)=>{
   const path=routeTo(troop,destination);
   const title=`Отряд ${troop.name||troop.id} · ${locationName(troop.at)} → ${destination}.`;
@@ -485,8 +481,6 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     {targetAction&&data.march_routes&&!routeTo(a,sector)&&<p>Нет известного пути. Проверьте владения и право прохода.</p>}
     <Button disabled={!targetAction||!!data.march_routes&&!routeTo(a,sector)} onClick={()=>order('move',{army,sector,action:targetAction},
       `${actions[targetAction]} ${sector}`,describeMarch(a,sector,targetAction))}>Отправить армию</Button>
-   <div className="frontier-command-fields"><Select label="Поселение противника" value={other} onChange={setOther}><option value="">Выберите гильдию</option>{data.guilds.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select><Button disabled={other===''||!raidEntry||!data.wars.some(w=>w.status==='active'&&w.sides.some((side,i)=>side.includes(data.guild_id)&&w.sides[1-i].includes(Number(other))))} onClick={()=>order('raid_base',{army,guild:Number(other),sector:raidEntry},'Набег на поселение',describeMarch(a,raidEntry,'raid_base')+' Возможны потери и разграбление запасов.')}>Набег на базу</Button></div>
-   {other!==''&&<p>{raidEntry? `Ближайший доступный подход · ${raidEntry}`:'Разведайте подходы к поселению и проверьте право прохода.'}</p>}
    {canJoin&&ownSectors.some(cell=>cell.id===a.at)&&<div className="frontier-command-fields"><Select label="Груз с местного склада" value={resource} onChange={setResource}>{resourceOptions}</Select><NumberField label="Количество груза" value={amount} onChange={setAmount}/><Button onClick={()=>order('load_cargo',{army,cargo:{[resource]:Number(amount)}},'Погрузить местные ресурсы','Груз останется у армии до её возвращения.')}>Забрать груз</Button></div>}</>}
    </div>}
    <RecentArmyMarches events={data.events} armies={armies} viewReport={viewReport}/>
