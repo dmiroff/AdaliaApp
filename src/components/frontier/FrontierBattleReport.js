@@ -100,7 +100,7 @@ export default function FrontierBattleReport({report, guildId, onHide}) {
         {reward > 0 && <p>Эссенция найма вашей гильдии: +{number(reward / 1e6)}</p>}
         {!!result.log?.length && <BattleLog key={report.id||report.at}
           rows={result.log} defaultOpen={!participantGroups.length}/>}
-      </> : <p>Бой рассчитывается.</p>}
+      </> : report?.status !== 'live' && <p>Бой рассчитывается.</p>}
     </Modal.Body>
   </Modal>;
 }

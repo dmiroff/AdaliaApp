@@ -268,6 +268,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
    value={troop.id}>{troop.name||troop.id}</option>)}
  </>;
  const purchaseCost = (data?.prices?.[purchase.resource] || 0) * Number(purchase.amount);
+ const routeBlocked = data?.purchase_routes?.[purchase.escort ? 'escort' : 'direct'] === false;
  const resourceNames={...resources,...data?.resource_names};
  const resourceOptions=Object.entries(resourceNames).filter(([id])=>data?.tradable_resources?data.tradable_resources.includes(id):!['gold','daleons','influence'].includes(id)).map(([id,title])=><option key={id} value={id}>{title}</option>);
  const ownSectors=data?.sectors?.filter(s=>s.owner===data.guild_id)||[];
@@ -501,7 +502,8 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     <Select label="Охрана закупки" value={purchase.escort}
      onChange={escort=>setPurchase(draft=>({...draft,escort}))}>{escortOptions}</Select>
     <p>Цена: {n(purchaseCost)} монет. Доставка физическим караваном.</p>
-    <Button disabled={!Number.isInteger(Number(purchase.amount))||Number(purchase.amount)<1||Number(purchase.amount)>1000000||purchaseCost>(data.balances?.gold??Infinity)} onClick={()=>order('buy',{...purchase,amount:Number(purchase.amount)},'Купить с доставкой',
+    {routeBlocked&&<p>Нет пути для доставки из Фаргоса. Проверьте право прохода или выберите другую охрану.</p>}
+    <Button disabled={routeBlocked||!Number.isInteger(Number(purchase.amount))||Number(purchase.amount)<1||Number(purchase.amount)>1000000||purchaseCost>(data.balances?.gold??Infinity)} onClick={()=>order('buy',{...purchase,amount:Number(purchase.amount)},'Купить с доставкой',
      `${n(purchaseCost)} монет из казны. Груз можно потерять по пути.`)}>Заказать поставку</Button>
    </>}
    {manage&&<>

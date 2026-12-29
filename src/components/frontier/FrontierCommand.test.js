@@ -328,6 +328,15 @@ test('ordering a purchase uses its own quantities and resources after editing tr
  }));
 });
 
+test('a blocked Fargos route is shown before a supply order', async()=>{
+ api.get.mockResolvedValue({data:{...fixture, purchase_routes:{direct:false,escort:true}}});
+ await render();await click('Поставки и торговля');
+ await act(async()=>Simulate.change(field('Купить единиц'),{target:{value:'10'}}));
+ expect(container.textContent).toContain('Нет пути для доставки из Фаргоса.');
+ expect(button('Заказать поставку').disabled).toBe(true);
+ expect(api.post).not.toHaveBeenCalled();
+});
+
 test('a cancelled battle is displayed as cancelled rather than a draw',async()=>{
  api.get.mockImplementation(path=>Promise.resolve({data:path.includes('/battles/')?{status:'cancelled',sector:'Л050',result:{winner:null,rounds:0,log:['Резерв возвращён']}}:{...fixture,events:[{id:'e1',title:'Бой отменён',battle:'b1'}]}}));
  await render();await click('Донесения');await click('Отчёт о бое');
@@ -473,4 +482,23 @@ test('stale castle intelligence does not authorize reinforcement',async()=>{
  await render();await click('Выбрать Л050');
  expect(button('Отправить отряд').disabled).toBe(true);
  expect(container.textContent).toContain('Сначала разведайте сектор');
+});
+
+test.each(['adaliagame.ru', 'test.adaliagame.ru'])('a live field battle report is not shown as calculating on %s', async hostname => {
+ const previous = window.location;
+ Object.defineProperty(window, 'location', {configurable: true, value: {hostname}});
+ try {
+  const battle = {id: 'b1', sector: 'Л050', kind: 'capture', status: 'live',
+   attendance: {mode: 'manual', attacker: [7], defender: [9], army_level: 100}};
+  api.get.mockImplementation(path => Promise.resolve({data: path.endsWith('/b1')
+   ? {...battle, result: null}
+   : {...fixture, field_battles: [{...battle, participating: true}]}}));
+  await act(async () => root.render(<FrontierCommand enabled/>));
+  await click('Отчёт о бое');
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog.textContent).toContain('Бой продолжается.');
+  expect(dialog.textContent).not.toContain('Бой рассчитывается.');
+ } finally {
+  Object.defineProperty(window, 'location', {configurable: true, value: previous});
+ }
 });
