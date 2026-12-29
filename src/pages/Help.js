@@ -70,7 +70,8 @@ export default function Help() {
   const lookup = useMemo(() => new Map((topics || []).map(topic => [topic.id, topic])), [topics]);
   const selected = lookup.get(selectedId);
   const glossary = useMemo(() => buildGlossary(topics || [], selected), [topics, selected]);
-  const categoryName = data?.categories.find(item => item.id === selected?.category)?.title;
+  const section = data?.categories.find(item => item.id === selected?.category);
+  const isSectionRoot = section?.root === selected?.id;
 
   const closePreview = useCallback((restoreFocus = false) => {
     clearTimeout(closeTimer.current);
@@ -137,6 +138,7 @@ export default function Help() {
     closePreview();
     setCopied(false);
     if (showBestiary || showClassGuide || selected) {
+      if (selected) setCategory(section?.id || 'all');
       const title = showBestiary ? 'Бестиарий' : showClassGuide ? 'Дерево классов' : selected.title;
       document.title = `${title} — Справка Адалии`;
       // Direct links and browser Back/Forward keep the selected section visible.
@@ -144,7 +146,7 @@ export default function Help() {
         contentRef.current?.scrollIntoView?.({ behavior: 'auto', block: 'start' });
       }
     }
-  }, [selected, showClassGuide, showBestiary, selectedClass, location.hash, closePreview]);
+  }, [selected, section, showClassGuide, showBestiary, selectedClass, location.hash, closePreview]);
 
   const openTopic = id => {
     closePreview();
@@ -218,7 +220,9 @@ export default function Help() {
         <article className="help-article" ref={contentRef} tabIndex="-1" aria-labelledby="help-article-title">
           {selected ? <>
             <div className="help-article__breadcrumb"><Link to={helpHref('справка')}>Справка</Link>
-              {categoryName && <><span aria-hidden="true">/</span><span>{categoryName}</span></>}
+              {section && <><span aria-hidden="true">/</span>
+                {isSectionRoot ? <span>{section.title}</span> : <Link to={helpHref(section.root)}>{section.title}</Link>}
+              </>}
             </div>
             <div className="help-article__heading"><div>
               <span className="help-eyebrow">{kindNames[selected.kind]}</span>
@@ -238,7 +242,7 @@ export default function Help() {
               </a><figcaption>{picture.alt} · Нажмите, чтобы рассмотреть</figcaption>
             </figure>)}
             {selected.related.length > 0 && <section className="help-related" aria-label="Связанные статьи">
-              <h3>Читать дальше</h3><div>{selected.related.map(id => <Link key={id} to={helpHref(id)}>
+              <h3>{isSectionRoot ? 'В этом разделе' : 'Читать дальше'}</h3><div>{selected.related.map(id => <Link key={id} to={helpHref(id)}>
                 {lookup.get(id).title}<span aria-hidden="true">↗</span>
               </Link>)}</div>
             </section>}
