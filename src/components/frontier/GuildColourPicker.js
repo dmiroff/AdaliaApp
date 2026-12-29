@@ -20,12 +20,12 @@ export default function GuildColourPicker({data,onSaved,submit=null}){
  };
  return <details className="frontier-colour-picker" aria-label="Цвет гильдии на карте">
   <summary><strong>Цвет вашей гильдии</strong> <span className="frontier-colour-chip" style={{background:data.guild_colour}}/> {data.guild_colour}</summary>
-  {data.leader?<><p>Выберите свободный цвет. Серые оттенки оставлены защитникам Диких Земель.</p>
+  {(data.can_lead_map??data.leader)?<><p>Выберите свободный цвет. Серые оттенки оставлены защитникам Диких Земель.</p>
    <div className="frontier-colour-palette">{(data.colour_palette||[]).map(c=>{const holder=owners.find(g=>g.colour===c&&g.id!==data.guild_id);return <button key={c} type="button" style={{background:c}} aria-label={`${c}${holder?` — занят: ${holder.name}`:''}`} aria-pressed={colour===c} disabled={busy||!!holder} title={holder?`Занят: ${holder.name}`:c} onClick={()=>{setColour(c);setNotice('');}}/>;})}</div>
    <label>Свой цвет <input type="color" value={colour} disabled={busy} onChange={e=>{setColour(e.target.value);setNotice('');}}/></label>
    {occupied&&<p role="status">Этот цвет уже занят: {occupied.name}.</p>}{grey&&<p role="status">Серый цвет оставлен защитникам Диких Земель.</p>}
    <Button disabled={busy||!!occupied||grey||colour===data.guild_colour} onClick={save}>{busy?'Сохраняем цвет…':'Сохранить цвет гильдии'}</Button>
-  </>:<p>Цвет может изменить глава гильдии.</p>}
+  </>:<p>Цвет могут изменить глава гильдии и заместитель.</p>}
   {error&&<Alert variant="danger" role="alert">{error}</Alert>}{notice&&<Alert variant="success" role="status">{notice}</Alert>}
   <details><summary>Занятые цвета гильдий</summary><div className="frontier-legend">{owners.map(g=><span key={g.id}><i style={{background:g.colour}}/>{g.name}</span>)}</div></details>
  </details>;

@@ -189,7 +189,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
  if(!enabled)return null;
  const runTest=async()=>{setTestRunning(true);setTestResult(null);setTestError('');setError('');try{setTestResult((await api.post('/frontier-strategy/self-test',{}, {timeout:120000})).data);setTestConfirm(false);setError('');}catch(e){setTestError(e.response?.data?.detail||'Проверка не завершилась. Тестовые изменения откатываются сервером.');}finally{setTestRunning(false);}};
  const guild=id=>data?.guild_id===id?data.guild_name:data?.guilds?.find(g=>g.id===id)?.name||`Гильдия ${id}`;
- const selected=data?.sectors?.find(s=>s.id===sector),a=data?.armies?.find(a=>a.id===army),manage=data?.can_manage,leader=data?.leader;
+ const selected=data?.sectors?.find(s=>s.id===sector),a=data?.armies?.find(a=>a.id===army),manage=data?.can_manage,leader=data?.can_lead_map??data?.leader;
  const proposal=(kind,args,title,details)=>{if(pending){setError('Сначала завершите открытое подтверждение.');return;}const request={kind,args,guild_id:data.guild_id,request_id:crypto.randomUUID(),title,details,uncertain:false};localStorage.setItem(storageKey,JSON.stringify(request));setPending(request);setError('');setNotice('');};
  const cancel=()=>{if(busy||pending?.uncertain)return;localStorage.removeItem(storageKey);setPending(null);};
  const send=async()=>{

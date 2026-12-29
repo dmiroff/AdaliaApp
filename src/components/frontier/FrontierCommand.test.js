@@ -147,6 +147,11 @@ test('a rejected march explains the closed route inside the confirmation and pre
  await click('Отмена');await waitForDialogExit();
  expect(container.querySelector('[aria-label="Действия с сектором"] h3').textContent).toBe('Л051');
 });
+test('the deputy can propose a treaty and declare war',async()=>{
+ api.get.mockResolvedValue({data:{...fixture,can_manage:true,leader:false,can_lead_map:true}});
+ await render();await click('Войны и договоры');
+ expect(button('Объявить войну')).toBeDefined();expect(button('Предложить договор')).toBeDefined();
+});
 test('ordinary member cannot form troops, spend treasury or offer wars',async()=>{api.get.mockResolvedValue({data:{...fixture,can_manage:false,leader:false}});await render();await click('Армии');expect(button('Выделить бойцов и припасы')).toBeUndefined();await click('Войны и договоры');expect(button('Объявить войну')).toBeUndefined();expect(button('Предложить договор')).toBeUndefined();});
 
 test('incoming attacks show Moscow time, known troops and an actionable unscouted settlement entrance',async()=>{

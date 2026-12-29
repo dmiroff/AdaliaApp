@@ -25,6 +25,10 @@ test('server conflict leaves existing ownership colours unchanged',async()=>{
  api.post.mockRejectedValue({response:{data:{detail:'Этот цвет уже занят другой гильдией.'}}});await render();await choose('#dc008a');await act(async()=>save().click());
  expect(container.querySelector('[role=alert]').textContent).toContain('уже занят');expect(onSaved).not.toHaveBeenCalled();expect(data.guild_colour).toBe('#d95b43');
 });
-test('only guild leader gets colour controls',async()=>{
- await render({...data,leader:false});expect(container.querySelector('input')).toBeNull();expect(container.textContent).toContain('Цвет может изменить глава гильдии.');
+test('an ordinary officer cannot change the colour',async()=>{
+ await render({...data,leader:false});expect(container.querySelector('input')).toBeNull();expect(container.textContent).toContain('Цвет могут изменить глава гильдии и заместитель.');
+});
+
+test('the appointed deputy can choose a colour',async()=>{
+ await render({...data,leader:false,can_lead_map:true});expect(container.querySelector('input')).not.toBeNull();
 });

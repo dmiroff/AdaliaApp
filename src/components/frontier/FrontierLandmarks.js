@@ -20,7 +20,7 @@ export default function FrontierLandmarks({data,order,disabled=false}){
   if(!info)return null;
   const available=info.owned.filter(site=>site.available);
   const byType=new Map(available.map(site=>[site.type,site]));
-  const canEdit=data.leader&&!disabled&&data.clock>=info.next_change_at;
+  const canEdit=(data.can_lead_map??data.leader)&&!disabled&&data.clock>=info.next_change_at;
   const count=category=>chosen.filter(type=>(info.catalogue.find(site=>site.type===type)?.category)===category).length;
   const update=(site,checked)=>setChosen(value=>checked?[...value,site.type]:value.filter(type=>type!==site.type));
   const changed=JSON.stringify([...chosen].sort())!==JSON.stringify([...info.selected].sort());
@@ -31,7 +31,7 @@ export default function FrontierLandmarks({data,order,disabled=false}){
       active={info.active.includes(site.type)&&site.available} selected={info.selected.includes(site.type)}/>)}
     {!!(available.length||info.selected.length)&&<>
       <h4>Набор эффектов</h4>
-      <p>До двух личных и одного стратегического эффекта. {canEdit?'':data.leader?'Следующая смена '+new Date(info.next_change_at*1000).toLocaleString('ru-RU'):'Набор выбирает глава гильдии.'}</p>
+      <p>До двух личных и одного стратегического эффекта. {canEdit?'':(data.can_lead_map??data.leader)?'Следующая смена '+new Date(info.next_change_at*1000).toLocaleString('ru-RU'):'Набор выбирают глава гильдии и заместитель.'}</p>
       {[...byType.values()].map(site=><label key={site.type} className="frontier-landmark-choice">
         <input type="checkbox" checked={chosen.includes(site.type)} disabled={!canEdit||(!chosen.includes(site.type)&&count(site.category)>=(site.category==='личный'?2:1))} onChange={event=>update(site,event.target.checked)}/>
         <span>{site.name} · {site.category}</span>
@@ -40,7 +40,7 @@ export default function FrontierLandmarks({data,order,disabled=false}){
         <input type="checkbox" checked disabled={!canEdit} onChange={()=>setChosen(value=>value.filter(item=>item!==type))}/>
         <span>{info.catalogue.find(site=>site.type===type)?.name||type} · временно недоступен</span>
       </label>)}
-      {data.leader&&<Button disabled={!canEdit||!changed||chosen.some(type=>!byType.has(type))} onClick={()=>order('select_landmarks',{types:chosen},'Выбрать эффекты','Набор можно изменить через сутки.')}>Сохранить набор</Button>}
+      {(data.can_lead_map??data.leader)&&<Button disabled={!canEdit||!changed||chosen.some(type=>!byType.has(type))} onClick={()=>order('select_landmarks',{types:chosen},'Выбрать эффекты','Набор можно изменить через сутки.')}>Сохранить набор</Button>}
     </>}
   </section>;
 }
