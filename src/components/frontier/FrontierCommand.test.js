@@ -502,3 +502,31 @@ test.each(['adaliagame.ru', 'test.adaliagame.ru'])('a live field battle report i
   Object.defineProperty(window, 'location', {configurable: true, value: previous});
  }
 });
+
+const base = {id:'a1',name:'Дозор',at:'base:0',status:'idle',units:{39:10},players:[9],commander_player:9,readiness:1};
+const war = {id:'w1',status:'active',score:0,objective:{kind:'sector',sector:'Л050'},sides:[[0],[1]]};
+const scenario = {...fixture,player_id:7,bases:[{guild_id:0,entries:['Л050']},{guild_id:1,entries:['Л051','Л050']}],
+ sectors:[{id:'Л050',owner:1,features:[],daily:{food:30}}],armies:[base],wars:[war],
+ march_routes:{'base:0':{Л050:['base:0','Л050']}}};
+
+test('an assault uses the known reachable settlement entrance',async()=>{
+ api.get.mockResolvedValue({data:scenario});
+ await render();
+ await click('Армии');
+ await act(async()=>armyButton('Дозор').click());
+ await act(async()=>Simulate.change([...container.querySelectorAll('select')].find(x=>x.textContent.includes('Соседи')),{target:{value:'1'}}));
+ expect(container.textContent).toContain('Ближайший доступный подход · Л050');
+ await click('Набег на базу');
+ await click('Подтвердить приказ');
+ expect(api.post.mock.calls[0][1].args).toEqual({guild:1,army:'a1',sector:'Л050'});
+});
+
+test('a commander cannot leave or join their own army',async()=>{
+ api.get.mockResolvedValue({data:{...scenario,armies:[{...base,commander_player:7,players:[7]}]}});
+ await render();
+ await click('Армии');
+ await act(async()=>armyButton('Дозор').click());
+ expect(button('Покинуть отряд')).toBeUndefined();
+ expect(button('Сопровождать')).toBeUndefined();
+ expect(container.textContent).toContain('Вы командуете этим отрядом.');
+});

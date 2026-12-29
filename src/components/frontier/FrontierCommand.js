@@ -72,7 +72,7 @@ function IncomingAttacks({data,guildName,onOpen,polygon}){
       {Number.isFinite(data.clock) && <AttackCountdown deadline={attack.attack_at} clock={data.clock} frozen={polygon}/>}
      </p>
      {count != null && <p>Записались на защиту · {count}{attendance?.joined && ' · Вы участвуете'}</p>}
-     {manualSiege&&<p>До начала осады войдите в Обитель замка в игре, если она доступна, чтобы участвовать в ручном бою.</p>}
+     {manualSiege&&<p>До начала осады войдите в Обитель замка в игре. Оставьте защитника на земле у знамени. Если враги удержат донжон два раунда, замок падёт.</p>}
      {attack.action==='siege'&&!manualSiege&&<p>Межгильдейская осада рассчитывается как автобой. Подкрепление к замку можно отправить до начала атаки.</p>}
     </div>
     <div className="frontier-incoming-actions">
@@ -227,6 +227,8 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
  const stationary=armies.filter(a=>['idle','garrison','isolated'].includes(a.status));
  const canMarch=stationary.includes(a);
  const canJoin=a&&['idle','garrison'].includes(a.status);
+ const accompanied=armies.find(troop=>troop.players?.includes(data.player_id));
+ const isCommander=a?.commander_player!=null&&a.commander_player===data.player_id;
  const routesByArmy=new Map((data?.orders||[]).filter(o=>o.army).map(o=>[o.army,o]));
  for(const caravan of data?.caravans||[]){
   if(caravan.owner===data.guild_id&&caravan.escort&&caravan.status==='moving'){
@@ -247,6 +249,10 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
  const options=data?.available&&sector?marchOptions(data,sector,selected):{moves:[]};
  const targetAction=options.moves.includes(action)?action:options.moves[0];
  const routeTo=(troop,destination)=>data.march_routes?.[troop?.at]?.[destination];
+ const raidEntries=(data?.bases?.find(base=>base.guild_id===Number(other))?.entries||[])
+   .filter(id=>data.sectors.some(cell=>cell.id===id&&!cell.stale)&&routeTo(a,id))
+   .sort((left,right)=>routeTo(a,left).length-routeTo(a,right).length);
+ const raidEntry=raidEntries[0];
  const describeMarch=(troop,destination,kind)=>{
   const path=routeTo(troop,destination);
   const title=`Отряд ${troop.name||troop.id} · ${locationName(troop.at)} → ${destination}.`;
@@ -386,6 +392,9 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   </div>}
   {!data&&!error&&<p role="status">Собираем донесения…</p>}{data?.available===false&&<p className="frontier-note" role="status">{data.reason}</p>}
   {data?.available&&<>
+    <details><summary>Когда нападают нейтралы</summary>
+     <p>Каждая стихия начинает вылазки, засады и осады после захвата гильдиями 20% её земель. На осаду замка выходят 24 бойца. После потери 60% земель их число растёт до 60. Защита своих земель действует всегда.</p>
+    </details>
     <IncomingAttacks data={data} guildName={guild} onOpen={openIncoming} polygon={!!polygon}/>
     {data.landmarks?.active?.length > 0 && <details className="frontier-incoming">
       <summary>Бонусы владений · {data.landmarks.active.length}</summary>
@@ -408,7 +417,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
             <h4>{attackTitles[attack.action]} · {attack.sector}</h4>
             <p>{attack.side === 'attacker' ? 'Атака' : 'Защита'} · Записались {attack.count}</p>
             <p>До {attackTime(attack.attack_at)}</p>
-            {!attack.joined && attack.available === false && <p>Герой сейчас занят или ранен.</p>}
+            {!attack.joined && attack.available === false && <p>{attack.reason||'Герой сейчас занят или ранен.'}</p>}
           </div>
           <Button disabled={busy || !!pending || (!attack.joined && attack.available === false)} onClick={() => order('field_attendance', {
             attack_id: attack.id, announced_at: attack.announced_at, join: !attack.joined
@@ -455,8 +464,12 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
    {a.capacity!=null&&<p>Нагрузка {n(a.load)} / {n(a.capacity)}</p>}
    <p>{a.castle_supply?'Обеспечение замка без линии снабжения':a.connected?'Есть связь с базой':'Нет линии снабжения'} · Готовность {n(a.readiness*100)}%</p><p>{Object.entries(a.units).map(([id,count])=>`${data.unit_names[id]||id}: ${count}`).join(', ')}</p><p>Запас: <Cargo values={a.supply}/></p><p>Содержание за сутки: <Cargo values={a.daily}/></p><p>Груз: <Cargo values={a.cargo}/></p><p>Индекс силы: {n(a.strength)}. Он не является вероятностью победы.</p>
    <p>Сопровождение: {(a.players||[]).map(id=>data.players.find(p=>p.id===id)?.name||id).join(', ')||'нет игроков'}{a.hero?` · герой ${a.hero.name}`:''}</p>
-   {a.support&&<details><summary>Действующая поддержка армии</summary><p><AuraValues values={a.support}/></p>{a.support.class_bonuses?.map(row=><p key={row.class}><strong>{row.class} · {row.name}</strong><br/><AuraValues values={row.effects}/></p>)}<p>Снабжение отдельно учитывается в готовности. Лечение получает один наиболее раненый союзник в начале раунда.</p></details>}
-   {canMarch&&<div className="frontier-command-actions">{canJoin&&<><Button onClick={()=>order('join',{army},'Присоединиться к армии')}>Сопровождать</Button><Button onClick={()=>order('leave',{army},'Покинуть сопровождение')}>Покинуть отряд</Button></>}{manage&&<><Button onClick={()=>order('return',{army},'Вернуть отряд в поселение',
+   {a.support&&<details><summary>Действующая поддержка армии</summary><p><AuraValues values={a.support}/></p>{a.support.class_bonuses?.map(row=><p key={row.class}><strong>{row.class} · {row.name}</strong><br/><AuraValues values={row.effects}/></p>)}<p>Готовность влияет на урон. В начале раунда лечение получает один наиболее раненый боец на сторону. В ручном бою для отряда лечение считается по здоровью одного бойца.</p></details>}
+   {canMarch&&<div className="frontier-command-actions">{canJoin&&isCommander&&<span>Вы командуете этим отрядом.</span>}
+    {canJoin&&!isCommander&&accompanied===a&&<Button onClick={()=>order('leave',{army},'Покинуть сопровождение')}>Покинуть отряд</Button>}
+    {canJoin&&!isCommander&&!accompanied&&<Button onClick={()=>order('join',{army},'Присоединиться к армии')}>Сопровождать</Button>}
+    {canJoin&&!isCommander&&accompanied&&accompanied!==a&&<span>Вы уже сопровождаете отряд «{accompanied.name||accompanied.id}».</span>}
+    {manage&&<><Button onClick={()=>order('return',{army},'Вернуть отряд в поселение',
     data.landmarks?.owned?.some(site=>site.sector_id===a.at&&site.supplied)?'Без снабжённого гарнизона бонус особой клетки отключится.':'Отряд вернётся в домашний гарнизон.')}>Вернуть на базу</Button><Button disabled={a.status!=='idle'||a.at!==`base:${data.guild_id}`} onClick={()=>order('disband',{army},'Распустить отряд на базе')}>В домашний гарнизон</Button></>}</div>}
    {manage&&canMarch&&<>
     <div className="frontier-command-fields">
@@ -470,7 +483,8 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     {targetAction&&data.march_routes&&!routeTo(a,sector)&&<p>Нет известного пути. Проверьте владения и право прохода.</p>}
     <Button disabled={!targetAction||!!data.march_routes&&!routeTo(a,sector)} onClick={()=>order('move',{army,sector,action:targetAction},
       `${actions[targetAction]} ${sector}`,describeMarch(a,sector,targetAction))}>Отправить армию</Button>
-   <div className="frontier-command-fields"><Select label="Поселение противника" value={other} onChange={setOther}><option value="">Выберите гильдию</option>{data.guilds.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select><Button disabled={other===''||!data.wars.some(w=>w.status==='active'&&w.sides.some((side,i)=>side.includes(data.guild_id)&&w.sides[1-i].includes(Number(other))))} onClick={()=>order('raid_base',{army,guild:Number(other)},'Набег на поселение','Нужна действующая война. Возможны потери и разграбление запасов.')}>Набег на базу</Button></div>
+   <div className="frontier-command-fields"><Select label="Поселение противника" value={other} onChange={setOther}><option value="">Выберите гильдию</option>{data.guilds.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select><Button disabled={other===''||!raidEntry||!data.wars.some(w=>w.status==='active'&&w.sides.some((side,i)=>side.includes(data.guild_id)&&w.sides[1-i].includes(Number(other))))} onClick={()=>order('raid_base',{army,guild:Number(other),sector:raidEntry},'Набег на поселение',describeMarch(a,raidEntry,'raid_base')+' Возможны потери и разграбление запасов.')}>Набег на базу</Button></div>
+   {other!==''&&<p>{raidEntry? `Ближайший доступный подход · ${raidEntry}`:'Разведайте подходы к поселению и проверьте право прохода.'}</p>}
    {canJoin&&ownSectors.some(cell=>cell.id===a.at)&&<div className="frontier-command-fields"><Select label="Груз с местного склада" value={resource} onChange={setResource}>{resourceOptions}</Select><NumberField label="Количество груза" value={amount} onChange={setAmount}/><Button onClick={()=>order('load_cargo',{army,cargo:{[resource]:Number(amount)}},'Погрузить местные ресурсы','Груз останется у армии до её возвращения.')}>Забрать груз</Button></div>}</>}
    </div>}
    <RecentArmyMarches events={data.events} armies={armies} viewReport={viewReport}/>
@@ -485,7 +499,11 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
      {quote.busy&&<p role="alert">Командир уже ведёт другой отряд.</p>}
     </div>
     <Button disabled={quote.disabled} onClick={()=>order('form_army',{name,commander,units:Object.fromEntries(Object.entries(units).filter(([,v])=>Number(v)>0).map(([id,v])=>[id,Number(v)])),days:Number(days)},'Сформировать отряд',`Состав: ${Object.entries(units).filter(([,v])=>Number(v)>0).map(([id,v])=>`${data.unit_names[id]||id}: ${v}`).join(', ')}. Запас на ${days} сут. · Провиант ${n(quote.reserve.food)}, эссенция ${n(quote.reserve.essence)}. Нагрузка ${n(quote.load)} / ${n(quote.capacity)}.`)}>Выделить бойцов и припасы</Button></details>}
-   {!!data.class_support_catalogue?.length&&<details><summary>Поддержка всех классов</summary><p>Одинаковый класс даёт один бонус. Разные классы дополняют друг друга в пределах общих ограничений.</p>{data.class_support_catalogue.map(row=><p key={row.class}><strong>{row.class} · {row.name}</strong><br/><AuraValues values={row.effects}/></p>)}</details>}
+   {!!data.class_support_catalogue?.length&&<details><summary>Поддержка всех классов</summary><p>Одинаковые ауры действуют один раз. В ручном бою атака, защита, шанс критического удара и сопротивление магии округляются до целого.</p>{data.class_support_catalogue.map(row=><p key={row.class}><strong>{row.class} · {row.name}</strong><br/><AuraValues values={row.effects}/></p>)}</details>}
+   {!!data.t3_support_catalogue?.length&&<details><summary>Поддержка Т3 · {data.t3_support_catalogue.length} классов</summary>
+     <p>Класс Т3 даёт ауру указанного предшественника. Если в армии уже есть эта аура, второй раз она не прибавляется.</p>
+     {data.t3_support_catalogue.map(row=><p key={row.class}><strong>{row.class} · {row.parent}</strong><br/><AuraValues values={row.effects}/></p>)}
+   </details>}
    {(data.hero_recovery||[]).map(h=><p key={h.hero}>Герой {h.hero} восстанавливается до {when(h.at)}.</p>)}<h3>Раненые</h3>{data.wounded.length?data.wounded.map(r=><p key={r.id}>{data.unit_names[r.unit]||r.unit}: {r.amount} · Возвращение в строй {when(r.ready_at)}</p>):<p>Раненых нет.</p>}
   </>}
   {tab==='supply'&&<>
