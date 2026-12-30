@@ -10,7 +10,7 @@ import './Help.css';
 const classGuideId = 'дерево-классов';
 // The catalogue introductions are standalone answers in the bot. On a continuous
 // page the first chapters already cover those steps.
-const guildIntroductions = {
+const guideIntroductions = {
   castles: 'В каждой из 11 Обителей есть замок. Чтобы защитить его, придите в Обитель к 20:00 МСК в день осады. В бой с вами пойдут боевые спутники.',
   settlements: 'Помочь со строительством может каждый участник гильдии. Придите в ту же часть Диких Земель, где находится поселение, и внесите материалы в «Сердце поселения».',
   frontier: 'Откройте «Карта» → «Дикие Земли». Чтобы усилить отряд, выберите его в «Армиях» и нажмите «Сопровождать». Для боя за сектор с другой гильдией запишитесь отдельно.',
@@ -50,7 +50,7 @@ function CopyLink({ id, label = 'Скопировать ссылку на ста
   }} aria-label={label}>{copied ? '✓ Скопировано' : '↗ Ссылка'}</button>;
 }
 
-function GuildGuide({ data, section, selected, lookup, glossary, onPreview }) {
+function ChapterGuide({ data, section, selected, lookup, glossary, onPreview }) {
   const { key } = useLocation();
   const root = lookup.get(section.root);
   const chapters = data.topics.filter(topic => topic.category === section.id && topic.id !== root.id);
@@ -73,7 +73,9 @@ function GuildGuide({ data, section, selected, lookup, glossary, onPreview }) {
   return <main className="game-help guild-guide" id={root.id} tabIndex="-1" aria-labelledby="help-title">
     <nav className="help-sections" aria-label="Разделы справки">
       <Link to="/help">Вся справка</Link>
-      {data.categories.filter(item => guildIntroductions[item.id]).map(item =>
+      {data.categories.filter(item => section.id === 'forge'
+        ? ['craft', 'forge'].includes(item.id)
+        : guideIntroductions[item.id]).map(item =>
         <Link key={item.id} to={helpHref(item.root)} aria-current={item.id === section.id ? 'page' : undefined}>
           {item.title}
         </Link>)}
@@ -94,7 +96,7 @@ function GuildGuide({ data, section, selected, lookup, glossary, onPreview }) {
       <article className="help-article">
         <Link className="guild-guide__return" to={helpHref(root.id)}>↑ Оглавление</Link>
         <div className="help-article__body">
-          <p>{guildIntroductions[section.id]}</p>
+          <p>{guideIntroductions[section.id] || root.body}</p>
           {chapters.map(topic => <section key={topic.id} id={topic.id} tabIndex="-1" aria-labelledby={`${topic.id}-title`}>
             <div className="guild-guide__heading">
               <h2 id={`${topic.id}-title`}>{topic.title}</h2>
@@ -154,12 +156,12 @@ export default function Help() {
   const lookup = useMemo(() => new Map((topics || []).map(topic => [topic.id, topic])), [topics]);
   const selected = lookup.get(selectedId);
   const section = data?.categories.find(item => item.id === selected?.category);
-  const showGuildGuide = Boolean(guildIntroductions[section?.id]);
+  const showChapterGuide = section?.id === 'forge' || Boolean(guideIntroductions[section?.id]);
   const glossary = useMemo(() => {
-    if (!showGuildGuide) return buildGlossary(topics || [], selected);
+    if (!showChapterGuide) return buildGlossary(topics || [], selected);
     // Only reviewed game terms belong here. «Жизнь» in a roster is an element, not a stat.
-    return buildGlossary(data.guildTerms || []);
-  }, [data, topics, selected, showGuildGuide]);
+    return buildGlossary((section.id === 'forge' ? data.forgeTerms : data.guildTerms) || []);
+  }, [data, topics, selected, section, showChapterGuide]);
   const isSectionRoot = section?.root === selected?.id;
 
   const closePreview = useCallback((restoreFocus = false) => {
@@ -230,11 +232,11 @@ export default function Help() {
       const title = showBestiary ? 'Бестиарий' : showClassGuide ? 'Дерево классов' : selected.title;
       document.title = `${title} — Справка Адалии`;
       // Direct links and browser Back/Forward keep the selected section visible.
-      if (location.hash && !showGuildGuide && !(showClassGuide && selectedClass)) {
+      if (location.hash && !showChapterGuide && !(showClassGuide && selectedClass)) {
         contentRef.current?.scrollIntoView?.({ behavior: 'auto', block: 'start' });
       }
     }
-  }, [selected, section, showClassGuide, showBestiary, showGuildGuide, selectedClass, location.hash, closePreview]);
+  }, [selected, section, showClassGuide, showBestiary, showChapterGuide, selectedClass, location.hash, closePreview]);
 
   const openTopic = id => {
     closePreview();
@@ -254,9 +256,9 @@ export default function Help() {
       <button type="button" className="help-preview__link" onClick={() => openTopic(preview.topic.chapter || preview.topic.id)}>Открыть статью →</button>
     </div>;
 
-  if (showGuildGuide) {
+  if (showChapterGuide) {
     return <>
-      <GuildGuide data={data} section={section} selected={selected} lookup={lookup}
+      <ChapterGuide data={data} section={section} selected={selected} lookup={lookup}
         glossary={glossary} onPreview={showPreview} />
       {previewPanel}
     </>;

@@ -15,6 +15,8 @@ test('search handles ё/е, aliases, word combinations and category filters', ()
   expect(searchHelp(data.topics, 'ловкость')[0].title).toBe('Ловкость');
   expect(searchHelp(data.topics, 'телосложение')[0].id).toBe('выносливость');
   expect(searchHelp(data.topics, 'длань лед')[0].title).toBe('Длань Льда');
+  expect(searchHelp(data.topics, 'кузница ярости')[0].id).toBe('кузница-ярости');
+  expect(searchHelp(data.topics, 'камень суффикса', 'forge').some(topic => topic.id === 'guide-кузница-камни')).toBe(true);
   expect(searchHelp(data.topics, 'сила', 'magic').every(topic => topic.category === 'magic')).toBe(true);
   expect(searchHelp(data.topics, 'неизвестноеслово123')).toEqual([]);
 });
@@ -30,9 +32,18 @@ test('glossary matches complete Russian words, longest names and inflected attri
 test('broken links and unsupported schemas fail visibly rather than showing incomplete rules', () => {
   expect(() => validateHelp({ ...data, schemaVersion: 2 })).toThrow();
   expect(() => validateHelp({ ...data, guildTerms: [{ ...data.guildTerms[0], chapter: 'missing' }] })).toThrow();
+  expect(() => validateHelp({ ...data, forgeTerms: [{ ...data.forgeTerms[0], chapter: 'missing' }] })).toThrow();
   expect(() => validateHelp({ ...data, topics: [{ ...data.topics[0], related: ['missing'] }] })).toThrow();
   expect(helpIdFromHash('#%D1%81%D0%B8%D0%BB%D0%B0')).toBe('сила');
   expect(helpIdFromHash('#%xx')).toBe('');
+});
+
+test('the siege guide explains defence and timing without exposing enemy scaling', () => {
+  const siege = data.topics.find(topic => topic.id === 'guide-как-защитить-замок-в-20-00');
+  expect(siege.body).toContain('20:00 МСК');
+  expect(siege.body).toContain('Сущность');
+  expect(siege.body).not.toMatch(/сил[уаы] нейтралов|уровень защитников|этаж|волн[аы]|24 бойца|осаждающим/iu);
+  expect(siege.aliases).not.toContain('девятая волна патруля');
 });
 
 test('reviewed contextual links avoid metaphorical attributes and distinguish the berserk condition', () => {

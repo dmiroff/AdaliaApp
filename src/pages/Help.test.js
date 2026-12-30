@@ -66,7 +66,7 @@ test('search, reset and article links work on the full handbook', async () => {
   expect(container.querySelectorAll('.help-index li')).toHaveLength(data.topics.length);
 });
 
-test.each(['castles', 'settlements', 'frontier'])('the %s guide keeps all chapters on one page', async category => {
+test.each(['castles', 'settlements', 'frontier', 'forge'])('the %s guide keeps all chapters on one page', async category => {
   const { root: id, title } = data.categories.find(item => item.id === category);
   const chapters = data.topics.filter(topic => topic.category === category && topic.id !== id);
   const last = chapters.at(-1);
@@ -93,6 +93,8 @@ test.each([
   ['замки', 'баллисту', '4 ОД', 'guide-стена-таран-баллиста-и-знамя'],
   ['поселения', 'воплощения', 'призыва героев', 'guide-склад-воплощения-и-материалы'],
   ['карта', 'провиант', 'для живых бойцов', 'guide-снабжение-отряда-и-гарнизона'],
+  ['кузница-ярости', 'донором', 'другой id', 'guide-кузница-заточка'],
+  ['кузница-ярости', 'камень суффикса', 'Стрижа', 'guide-кузница-камни'],
 ])('the %s guide shows a definition and opens the relevant chapter', async (id, word, hint, chapter) => {
   await mount('/help#' + id);
   const term = [...container.querySelectorAll('.help-term')].find(button => button.textContent.toLowerCase() === word);
