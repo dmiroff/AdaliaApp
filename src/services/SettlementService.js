@@ -893,42 +893,6 @@ export const makeRecipeOffering = async (guildId, playerId, recipeLevel, quantit
   } catch (error) {
     console.error("❌ Ошибка подношения по рецепту:", error);
     
-    if (error.response?.status === 403) {
-      return {
-        status: 403,
-        message: "У вас недостаточно прав для совершения подношения",
-        data: null,
-        success: false
-      };
-    }
-    
-    if (error.response?.status === 404) {
-      return {
-        status: 404,
-        message: "Тотем не построен или гильдия не найдена",
-        data: null,
-        success: false
-      };
-    }
-    
-    if (error.response?.status === 409) {
-      return {
-        status: 409,
-        message: "Достигнут лимит подношений на сегодня",
-        data: null,
-        success: false
-      };
-    }
-    
-    if (error.response?.status === 400) {
-      return {
-        status: 400,
-        message: "Недостаточно ингредиентов или рецепт недоступен",
-        data: null,
-        success: false
-      };
-    }
-    
     return {
       status: error.response?.status || 500,
       message: extractErrorMessage(error),

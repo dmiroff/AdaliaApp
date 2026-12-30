@@ -4393,20 +4393,6 @@ export const totem_rewards = {
     }
 };
 
-// Специальные предметы для подношений
-export const special_items_dict = {
-    Death: {
-        1: { "item_id_1": 8, "item_id_2": 2 },
-        2: { "item_id_3": 8, "item_id_4": 2 },
-        3: { "item_id_5": 8, "item_id_6": 2 }
-    },
-    Fire: {
-        1: { "item_id_7": 8, "item_id_8": 2 },
-        2: { "item_id_9": 8, "item_id_10": 2 }
-    },
-    // Добавьте другие типы поселений
-};
-
 // Названия воплощений
 export const essence_names = {
     1: "Смерти",

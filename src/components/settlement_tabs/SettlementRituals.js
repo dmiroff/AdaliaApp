@@ -9,10 +9,8 @@ import {
 import { 
     rituals as RITUALS_DICT,
     totem_rewards as TOTEM_REWARDS,
-    special_items_dict as SPECIAL_ITEMS_DICT,
     skill_translator as SKILL_TRANSLATOR
 } from '../../utils/settlementConstants';
-import { getResourceInfo } from '../../utils/resourceHelpers';
 import { settlementService } from '../../services/SettlementService';
 
 const SettlementRituals = observer(() => {
@@ -58,8 +56,6 @@ const SettlementRituals = observer(() => {
     
     const buffs = useMemo(() => settlementData?.buffs || {}, [settlementData]);
     const heroes = useMemo(() => settlementData?.heroes?.active_heroes || {}, [settlementData]);
-    const settlementType = useMemo(() => settlementData?.type || 'neutral', [settlementData]);
-    
     const currentBuff = useMemo(() => buffs?.current_buff || null, [buffs]);
     const obtainedRewardToday = useMemo(() => buffs?.obtained_reward_totem || false, [buffs]);
     
@@ -224,9 +220,7 @@ const SettlementRituals = observer(() => {
                     await user.fetchData();
                 }
                 
-                if (settlement?.fetchData) {
-                    await settlement.fetchData();
-                }
+                await settlement.fetchSettlementData(guildId);
             } else {
                 showNotification('error', result.message || 'Ошибка проведения ритуала');
             }
@@ -238,45 +232,9 @@ const SettlementRituals = observer(() => {
         }
     }, [guildId, playerId, ritualPlace, currentBuff, user, settlement, showNotification]);
     
-    // Функции для подношений
-    const getMaxAbbot = useCallback(() => {
-        if (!heroes) return 0;
-        
-        let maxAbbot = 0;
-        
-        Object.values(heroes).forEach(hero => {
-            if (hero?.skills?.abbot && hero.skills.abbot > maxAbbot) {
-                maxAbbot = hero.skills.abbot;
-            }
-        });
-        
-        return maxAbbot;
-    }, [heroes]);
-    
-    const getSpecialRecipes = useCallback(() => {
-        const maxAbbot = getMaxAbbot();
-        const recipes = [];
-        
-        if (maxAbbot > 0 && settlementType && SPECIAL_ITEMS_DICT[settlementType]) {
-            for (let i = 1; i <= maxAbbot; i++) {
-                if (SPECIAL_ITEMS_DICT[settlementType][i]) {
-                    recipes.push({
-                        level: i,
-                        ingredients: SPECIAL_ITEMS_DICT[settlementType][i],
-                        energy: (1 + 0.5 * maxAbbot)
-                    });
-                }
-            }
-        }
-        
-        return recipes;
-    }, [settlementType, getMaxAbbot]);
-    
     // Получение ресурсов для подношения
     const getOfferingResources = useCallback(() => {
         const resources = [];
-        const specialRecipes = getSpecialRecipes();
-        
         const baseReagents = [
             { code: "112", name: "Железная руда", value: 0.1, type: "reagent" },
             { code: "114", name: "Бревно", value: 0.1, type: "reagent" },
@@ -290,7 +248,8 @@ const SettlementRituals = observer(() => {
         ];
         
         baseReagents.forEach(resource => {
-            const amount = storage[resource.code] || 0;
+            const stock = storage.resources ?? storage;
+            const amount = stock[resource.code]?.count ?? stock[resource.code] ?? 0;
             if (amount > 0) {
                 resources.push({
                     ...resource,
@@ -300,30 +259,8 @@ const SettlementRituals = observer(() => {
             }
         });
         
-        specialRecipes.forEach(recipe => {
-            Object.entries(recipe.ingredients).forEach(([itemId, requiredCount]) => {
-                const amount = storage[itemId] || 0;
-                if (amount > 0) {
-                    const resourceInfo = getResourceInfo(itemId);
-                    const resourceName = resourceInfo ? resourceInfo.name : `Ресурс ${itemId}`;
-                    
-                    resources.push({
-                        code: itemId,
-                        name: resourceName,
-                        value: 0.1,
-                        type: "special_reagent",
-                        recipeLevel: recipe.level,
-                        requiredCount,
-                        amount,
-                        recipeEnergy: recipe.energy,
-                        totalEnergy: amount * 0.1
-                    });
-                }
-            });
-        });
-        
         return resources.sort((a, b) => b.totalEnergy - a.totalEnergy);
-    }, [storage, getSpecialRecipes]);
+    }, [storage]);
     
     // Подношение всех ресурсов
     const handleMakeOfferingAll = useCallback(async () => {
@@ -357,9 +294,7 @@ const SettlementRituals = observer(() => {
                 showNotification('success', result.message || 'Подношение всех ресурсов успешно совершено');
                 setShowAllOfferingsModal(false);
                 
-                if (settlement?.fetchData) {
-                    await settlement.fetchData();
-                }
+                await settlement.fetchSettlementData(guildId);
             } else {
                 showNotification('error', result.message || 'Ошибка подношения');
             }
@@ -395,10 +330,7 @@ const SettlementRituals = observer(() => {
             
             if (result.success) {
                 showNotification('success', result.message || 'Подношение по рецепту успешно совершено');
-                
-                if (settlement?.fetchData) {
-                    await settlement.fetchData();
-                }
+                await settlement.fetchSettlementData(guildId);
             } else {
                 showNotification('error', result.message || 'Ошибка подношения по рецепту');
             }
@@ -483,21 +415,6 @@ const SettlementRituals = observer(() => {
         return { totalAmount, totalEnergy };
     }, [getOfferingResources]);
     
-    const canPrepareRecipe = useCallback((recipe) => {
-        if (!recipe || !recipe.ingredients) return false;
-        
-        const ingredients = recipe.ingredients;
-        const mainIngredientId = Object.keys(ingredients)[0];
-        const additionalIngredientId = Object.keys(ingredients)[1];
-        
-        if (!mainIngredientId || !additionalIngredientId) return false;
-        
-        const mainCount = storage[mainIngredientId] || 0;
-        const additionalCount = storage[additionalIngredientId] || 0;
-        
-        return mainCount >= 8 && additionalCount >= 2;
-    }, [storage]);
-    
     // Показываем спиннер, если данные ещё не загружены или guildId не определён
     if (settlementData === null || guildId === null || guildId === undefined) {
         return (
@@ -514,11 +431,10 @@ const SettlementRituals = observer(() => {
     }
     
     const offeringResources = getOfferingResources();
-    const specialRecipes = getSpecialRecipes();
+    const specialRecipes = settlementData.offering_recipes ?? [];
     const totemRewards = totem ? getTotemRewards(totem.level) : [];
     const { totalAmount, totalEnergy } = calculateTotalOfferings();
     const maxFaithTouch = getMaxFaithTouch();
-    const maxAbbot = getMaxAbbot();
     
     return (
         <div className="settlement-rituals">
@@ -530,7 +446,7 @@ const SettlementRituals = observer(() => {
                     dismissible
                     onClose={() => setNotification({ show: false, type: '', message: '' })}
                 >
-                    <div dangerouslySetInnerHTML={{ __html: notification.message.replace(/\n/g, '<br/>') }} />
+                    <div style={{ whiteSpace: 'pre-line' }}>{notification.message}</div>
                 </Alert>
             )}
             
@@ -777,13 +693,12 @@ const SettlementRituals = observer(() => {
                                     
                                     <Alert variant="info" className="mb-4">
                                         <i className="fas fa-info-circle me-2"></i>
-                                        Подносите ресурсы со склада тотему для получения божественной энергии. При заполнении шкалы гильдия получает награды.
-                                        Каждый ресурс дает 0.1 энергии. Специальные рецепты дают дополнительную энергию.
+                                        Каждый ресурс со склада гильдии даёт 0,1 энергии. Для особых рецептов нужны реагенты из вашего рюкзака. Когда шкала заполнится, гильдия получит награду.
                                     </Alert>
                                     
                                     <div className="mb-4">
                                         <div className="d-flex justify-content-between align-items-center mb-3">
-                                            <h6 className="fantasy-text-dark mb-0">Ресурсы для подношения:</h6>
+                                            <h6 className="fantasy-text-dark mb-0">Ресурсы на складе гильдии</h6>
                                             <div>
                                                 <span className="fantasy-text-muted me-2">
                                                     Всего: {totalAmount} шт. ({totalEnergy.toFixed(2)} энергии)
@@ -803,66 +718,32 @@ const SettlementRituals = observer(() => {
                                     
                                     {specialRecipes.length > 0 && (
                                         <div className="mb-4">
-                                            <h6 className="fantasy-text-dark mb-3">Специальные рецепты подношений:</h6>
+                                            <h6 className="fantasy-text-dark mb-3">Подношения из рюкзака</h6>
                                             <Row>
-                                                {specialRecipes.map((recipe, index) => {
-                                                    const canPrepare = canPrepareRecipe(recipe);
-                                                    const ingredients = recipe.ingredients;
-                                                    const mainIngredientId = Object.keys(ingredients)[0];
-                                                    const additionalIngredientId = Object.keys(ingredients)[1];
-                                                    const mainCount = storage[mainIngredientId] || 0;
-                                                    const additionalCount = storage[additionalIngredientId] || 0;
-                                                    
+                                                {specialRecipes.map(recipe => {
+                                                    const canPrepare = recipe.ingredients.every(item => item.available >= item.amount);
                                                     return (
-                                                        <Col md={6} key={index}>
+                                                        <Col md={6} key={recipe.level}>
                                                             <Card className="fantasy-card mb-3">
-                                                                <Card.Header className={`fantasy-card-header fantasy-card-header-${canPrepare ? 'success' : 'info'}`}>
-                                                                    <div className="d-flex justify-content-between align-items-center">
-                                                                        <h6 className="fantasy-text-gold mb-0">Рецепт уровня {recipe.level}</h6>
-                                                                        {canPrepare && (
-                                                                            <Button 
-                                                                                variant="outline-success"
-                                                                                size="sm"
-                                                                                onClick={() => handleMakeRecipeOffering(recipe.level)}
-                                                                                disabled={loading || obtainedRewardToday}
-                                                                            >
-                                                                                <i className="fas fa-mortar-pestle me-1"></i>
-                                                                                Поднести рецепт
-                                                                            </Button>
-                                                                        )}
-                                                                    </div>
+                                                                <Card.Header className="fantasy-card-header">
+                                                                    Настоятель {recipe.level} · {recipe.energy} энергии
                                                                 </Card.Header>
                                                                 <Card.Body>
-                                                                    <div className="mb-2">
-                                                                        <small className="fantasy-text-muted">Ингредиенты:</small>
-                                                                        <ul className="mb-0 mt-2">
-                                                                            {Object.entries(recipe.ingredients).map(([itemId, count]) => {
-                                                                                const available = storage[itemId] || 0;
-                                                                                const hasEnough = available >= count;
-                                                                                const resourceInfo = getResourceInfo(itemId);
-                                                                                const resourceName = resourceInfo ? resourceInfo.name : `Ресурс ${itemId}`;
-                                                                                
-                                                                                return (
-                                                                                    <li key={itemId} className={`fantasy-text-${hasEnough ? 'dark' : 'danger'}`}>
-                                                                                        • {resourceName}: {count} шт. (есть: {available})
-                                                                                    </li>
-                                                                                );
-                                                                            })}
-                                                                        </ul>
-                                                                    </div>
-                                                                    <div className="d-flex justify-content-between align-items-center mt-3">
-                                                                        <small className="fantasy-text-muted">Энергия за рецепт:</small>
-                                                                        <Badge bg="success">{recipe.energy.toFixed(2)}</Badge>
-                                                                    </div>
-                                                                    
-                                                                    {!canPrepare && (
-                                                                        <Alert variant="warning" size="sm" className="mt-3 mb-0">
-                                                                            <small>
-                                                                                <i className="fas fa-exclamation-triangle me-1"></i>
-                                                                                Необходимо минимум {mainCount >= 8 ? '' : '8 основного и '}{additionalCount >= 2 ? '' : '2 дополнительного'} ингредиента
-                                                                            </small>
-                                                                        </Alert>
-                                                                    )}
+                                                                    <ul className="mb-3">
+                                                                        {recipe.ingredients.map(item => (
+                                                                            <li key={item.id} className={item.available < item.amount ? 'text-danger' : ''}>
+                                                                                {item.name} × {item.amount} (в рюкзаке {item.available})
+                                                                            </li>
+                                                                        ))}
+                                                                    </ul>
+                                                                    <Button
+                                                                        variant="outline-success"
+                                                                        size="sm"
+                                                                        onClick={() => handleMakeRecipeOffering(recipe.level)}
+                                                                        disabled={!canPrepare || loading || obtainedRewardToday}
+                                                                    >
+                                                                        Поднести
+                                                                    </Button>
                                                                 </Card.Body>
                                                             </Card>
                                                         </Col>
@@ -1049,8 +930,7 @@ const SettlementRituals = observer(() => {
                     
                     <div className="small fantasy-text-muted">
                         <i className="fas fa-info-circle me-1"></i>
-                        Будут поднесены все ресурсы, доступные для подношения, включая специальные рецепты.
-                        Подношение совершится по правилам бота: все реагенты будут поднесены автоматически.
+                        Тотем заберёт все подходящие ресурсы со склада гильдии. Реагенты из рюкзака останутся у вас.
                     </div>
                 </Modal.Body>
                 
