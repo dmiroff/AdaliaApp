@@ -449,7 +449,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   {!data&&!error&&<p role="status">Собираем донесения…</p>}{data?.available===false&&<p className="frontier-note" role="status">{data.reason}</p>}
   {data?.available&&<>
     <details><summary>Когда нападают нейтралы</summary>
-     <p>Каждая стихия начинает вылазки, засады и осады после захвата гильдиями 20% её земель. На осаду замка выходят 24 бойца. После потери 60% земель их число растёт до 60. Защита своих земель действует всегда.</p>
+     <p>Нейтралы защищают свои земли с первого дня. Вылазки, засады и осады начинаются, когда гильдии вместе захватят хотя бы 20% земель этой стихии.</p>
     </details>
     {data.castle_offers?.length>0&&<Button variant="outline-secondary" onClick={()=>setTab('wars')}>
       Передача замков · {data.castle_offers.length}
