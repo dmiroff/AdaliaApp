@@ -148,12 +148,16 @@ function formationQuote(data,commander,units,days){
   load+=Number(count)*(cost?.weight??1);
   for(const key of Object.keys(total))total[key]+=Math.round((cost?.daily[key]||0)*1e6)*Number(count);
  }
- const reserve=Object.fromEntries(['food','essence'].map(key=>[key,Math.ceil(total[key]*Number(days))/1e6]));
+ const discount = leader?.upkeep_discount_percent ?? 0;
+ const reserve = Object.fromEntries(['food','essence'].map(key => {
+  const daily = Math.floor(total[key] * (100 - discount) / 100);
+  return [key, Math.ceil(daily * Number(days)) / 1e6];
+ }));
  const over=load>(leader?.capacity??Infinity);
  const short=Object.keys(reserve).some(key=>reserve[key]>(data.balances?.[key]??Infinity));
  const invalid=Object.entries(roster).some(([id,count])=>!Number.isInteger(Number(count))||count<0||Number(count)>(data.home_units[id]||0));
  const busy=commander==='player'&&data.armies.some(a=>a.commander_player!=null&&a.commander_player===data.player_id);
- return {load,capacity:leader?.capacity,reserve,over,short,busy,invalid,disabled:!selected.length||over||short||invalid||busy||
+ return {load,capacity:leader?.capacity,discount,reserve,over,short,busy,invalid,disabled:!selected.length||over||short||invalid||busy||
   days===''||Number(days)<0||Number(days)>7||!leader};
 }
 
@@ -521,7 +525,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
    </div>
    {armyRoute?.path?.length>1&&<p>Оставшийся маршрут {armyRoute.path.slice(armyRoute.step).map(locationName).join(' → ')}</p>}
    {a.capacity!=null&&<p>Нагрузка {n(a.load)} / {n(a.capacity)}</p>}
-   <p>{a.castle_supply?'Обеспечение замка без линии снабжения':a.connected?'Есть связь с базой':'Нет линии снабжения'} · Готовность {n(a.readiness*100)}%</p><p>{Object.entries(a.units).map(([id,count])=>`${data.unit_names[id]||id}: ${count}`).join(', ')}</p><p>Запас: <Cargo values={a.supply}/></p><p>Содержание за сутки: <Cargo values={a.daily}/></p><p>Груз: <Cargo values={a.cargo}/></p><p>Индекс силы: {n(a.strength)}. Он не является вероятностью победы.</p>
+   <p>{a.castle_supply?'Обеспечение замка без линии снабжения':a.connected?'Есть связь с базой':'Нет линии снабжения'} · Готовность {n(a.readiness*100)}%</p><p>{Object.entries(a.units).map(([id,count])=>`${data.unit_names[id]||id}: ${count}`).join(', ')}</p><p>Запас: <Cargo values={a.supply}/></p><p>Содержание за сутки: <Cargo values={a.daily}/>{a.upkeep_discount_percent > 0 && ` · Прагматик −${a.upkeep_discount_percent}%`}</p><p>Груз: <Cargo values={a.cargo}/></p><p>Индекс силы: {n(a.strength)}. Он не является вероятностью победы.</p>
    <p>Сопровождение: {(a.players||[]).map(id=>data.players.find(p=>p.id===id)?.name||id).join(', ')||'нет игроков'}{a.hero?` · герой ${a.hero.name}`:''}</p>
    {a.support&&<details><summary>Действующая поддержка армии</summary><p><AuraValues values={a.support}/></p>{a.support.class_bonuses?.map(row=><p key={row.class}><strong>{row.class} · {row.name}</strong><br/><AuraValues values={row.effects}/></p>)}<p>Готовность влияет на урон. В начале раунда лечение получает один наиболее раненый боец на сторону. В ручном бою для отряда лечение считается по здоровью одного бойца.</p></details>}
    {canMarch&&<div className="frontier-command-actions">{canJoin&&isCommander&&<span>Вы командуете этим отрядом.</span>}
@@ -549,6 +553,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     <div className="frontier-formation-quote" aria-live="polite">
      <strong>Нагрузка {n(quote.load)} / {n(quote.capacity)}</strong>
      {quote.over?<p role="alert">Превышение на {n(quote.load-quote.capacity)}. Уменьшите состав.</p>:<p>Свободно {n(quote.capacity-quote.load)}</p>}
+     {quote.discount > 0 && <p>Прагматик снижает расход провианта и эссенции на {quote.discount}%.</p>}
      {data.unit_costs&&<p>Припасы на {days||0} сут. · Провиант {n(quote.reserve.food)} · Эссенция {n(quote.reserve.essence)}</p>}
      {data.balances&&<p>Останется в казне · Провиант {n(data.balances.food-quote.reserve.food)} · Эссенция {n(data.balances.essence-quote.reserve.essence)}</p>}
      {quote.invalid&&<p role="alert">Проверьте количество бойцов в гарнизоне.</p>}

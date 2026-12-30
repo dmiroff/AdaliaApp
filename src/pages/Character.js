@@ -1,3 +1,4 @@
+import {formatAttributeModifier} from '../utils/attributeModifier';
 import {effectRows} from '../utils/effectPresentation';
 import {formatExperienceProgress} from '../utils/experienceDisplay';
 import SpellBook from '../components/SpellBook';
@@ -220,32 +221,9 @@ const Character = observer(() => {
     return value;
   };
 
-  const getModByAtt = (att, agi = false) => {
-    let current = 10;
-    let step = 1;
-    if (agi) step = 2;
-    let mod = 0;
-
-    if (att < 10) {
-      while (current - step >= att) {
-        current -= step;
-        step += 1;
-        mod--;
-      }
-      if (current - att !== 0) mod--;
-    } else {
-      while (current + step <= att) {
-        current += step;
-        step += 1;
-        mod++;
-      }
-    }
-    return mod < 0 ? `${mod}` : `+${mod}`;
-  };
-
   const prepareAttString = (att, att_inc, agi = false) => {
     const total = (att || 0) + (att_inc || 0);
-    return `${total} (${getModByAtt(total, agi)}), ${att || 0} + ${att_inc || 0}`;
+    return `${total} (${formatAttributeModifier(total, agi)}), ${att || 0} + ${att_inc || 0}`;
   };
 
   const calculateLevelProgress = () => {

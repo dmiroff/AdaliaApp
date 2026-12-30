@@ -1,4 +1,5 @@
 // Guild.js - оптимизированная версия с атрибутами и навыками в деталях
+import {formatAttributeModifier} from '../utils/attributeModifier';
 import React, { useState, useContext, useEffect, useRef, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
@@ -59,39 +60,9 @@ const ROLE_BADGES = {
   member: <Badge bg="secondary" className="ms-1">Участник</Badge>
 };
 
-// Функция для расчета модификатора атрибута
-const getModByAtt = (att, agi = false) => {
-  let current = 10;
-  let step = 1;
-  if (agi) {
-    step = 2;
-  }
-  let mod = 0;
-
-  if (att < 10) {
-    while (current - step >= att) {
-      current -= step;
-      step += 1;
-      mod--;
-    }
-    if (current - att !== 0) {
-      mod--;
-    }
-  } else {
-    while (current + step <= att) {
-      current += step;
-      step += 1;
-      mod++;
-    }
-  }
-
-  return mod < 0 ? `${mod}` : `+${mod}`;
-};
-
-// Функция для подготовки строки атрибута
 const prepareAttString = (att, att_inc, agi = false) => {
   const total = att + att_inc;
-  const mod = getModByAtt(total, agi);
+  const mod = formatAttributeModifier(total, agi);
   return `${total} (${mod}), ${att} + ${att_inc}`;
 };
 

@@ -17,7 +17,18 @@ test('same hand-calculated contract as the server and no mutation',()=>{
  expect(o.power).toBe(88);expect(o.roster_count).toBe(5);expect(o.command_load).toBe(8);
  expect(o.maintenance_preview).toEqual({food_day:1.5,essence_day:1.125,gold_day:0,provisional:true});
  expect(o.bootstrap_preview).toEqual({days:5,food:8,essence:6,credited:false});expect(JSON.stringify(settlement)).toBe(before);
- expect(playerCapacity(player).capacity).toBe(93);expect(heroCapacity({skills:{overseer:3,trainer:2,pragmatic:4}}).capacity).toBe(96);
+ expect(playerCapacity(player).capacity).toBe(92);expect(heroCapacity({skills:{overseer:3,trainer:2,pragmatic:4}}).capacity).toBe(96);
+ expect(playerCapacity({charisma:9}).capacity).toBe(29);
+ expect(playerCapacity({level:60,charisma:25,persuasion:16}).capacity).toBe(69);
+});
+test('only the highest active Pragmatist reduces the garrison supply estimate',()=>{
+ const heroes={active_heroes:{A:{skills:{pragmatic:2}},B:{skills:{pragmatist:4}}},
+  heroes_on_mission:{C:{skills:{pragmatist:8}}}};
+ const o=buildObservation({...settlement,heroes},player,catalog);
+ expect(o.upkeep_discount_percent).toBe(20);
+ expect(o.maintenance_preview.food_day).toBeCloseTo(1.2);
+ expect(o.maintenance_preview.essence_day).toBeCloseTo(.9);
+ expect(o.bootstrap_preview).toEqual({days:5,food:6,essence:5,credited:false});
 });
 test('busy and wounded hero identities are deducted once',()=>{
  const h={id:214},o=buildObservation({garrison:{214:{amount:2}},heroes:{active_heroes:{Hero:h},heroes_on_mission:{Hero:h},wounded_heroes:{Hero:h}}},player,catalog);

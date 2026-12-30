@@ -37,6 +37,7 @@ export default function FrontierEconomy({full=false,enabled=isFrontierObservatio
     {a.status!=='active'&&<Alert variant="warning">Начисления приостановлены: {(a.warnings||[]).join(' ')}</Alert>}
     <div className="frontier-summary"><span>Провиант: <strong>{fmt(a.food)}</strong></span><span>Эссенция содержания: <strong>{fmt(a.essence)}</strong></span><span>Казна: <strong>{fmt(a.gold)} монет · {fmt(a.daleons)} далеонов</strong></span></div>
     <p>За сутки: {fmt(d.food_need)} провианта, {fmt(d.essence_need)} эссенции. Готовность по обеспечению: {fmt(a.readiness*100)}%.</p>
+    {data.observation?.upkeep_discount_percent > 0 && <p>Прагматик снижает расход гарнизона на {data.observation.upkeep_discount_percent}%.</p>}
     <p>Производство: {data.production.name||'Первая постройка найма'} — {fmt(data.production.food_day)} провианта и {fmt(data.production.essence_day)} эссенции в сутки вместо прежнего ресурса.</p>
     <p className="frontier-note">Эссенция содержания хранится в казне. Воплощения для найма хранятся в Сердце поселения. Игра учитывает расход каждый час. Проверяйте запас и готовность каждого отряда в «Армиях».</p>
     <p>Стартовый запас на {a.bootstrap.days} суток: {a.bootstrap.credited?'выдан однократно':'ещё не выдан'} — {fmt(a.bootstrap.food)} провианта, {fmt(a.bootstrap.essence)} эссенции. Последний расчёт: {date(a.last_settled)}.</p>

@@ -532,6 +532,20 @@ test('the formation displays weighted capacity and refuses excess before confirm
  expect(button('Выделить бойцов и припасы').disabled).toBe(false);
 });
 
+test('selecting a Pragmatist changes both reserves and enables a previously unaffordable march',async()=>{
+ api.get.mockResolvedValue({data:{...fixture,unit_costs:{39:{weight:1,daily:{food:2,essence:1}}},
+  balances:{food:32,essence:16},commanders:[...fixture.commanders,
+   {id:'hero:Квартирмейстер',name:'Квартирмейстер',capacity:80,upkeep_discount_percent:20}]}});
+ await render();await click('Армии');
+ const quantity=container.querySelector('.frontier-command-roster input');
+ await act(async()=>Simulate.change(quantity,{target:{value:'10'}}));
+ expect(button('Выделить бойцов и припасы').disabled).toBe(true);
+ const commander=container.querySelector('.frontier-formation select');
+ await act(async()=>Simulate.change(commander,{target:{value:'hero:Квартирмейстер'}}));
+ expect(container.textContent).toContain('Провиант 32 · Эссенция 16');
+ expect(button('Выделить бойцов и припасы').disabled).toBe(false);
+});
+
 test('stale castle intelligence does not authorize reinforcement',async()=>{
  api.get.mockResolvedValue({data:{...fixture,sectors:[{id:'Л050',owner:null,stale:true,features:[{kind:'castle',owner:0,name:'Замок'}]}],
   armies:[{id:'a1',name:'Дозор',status:'idle',at:'base:0',units:{39:1}}]}});
