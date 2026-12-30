@@ -364,8 +364,8 @@ test('a capture order warns about raids on the eleventh sector',async()=>{
  await click('Подготовить приказ');
  const dialog=document.querySelector('[role="dialog"]');
  expect(dialog.textContent).toContain('11-й сектор');
- expect(dialog.textContent).toContain('каждые 12 часов');
- expect(dialog.textContent).toContain('даже без замка');
+ expect(dialog.textContent).toContain('тем чаще на неё нападают нейтралы');
+ expect(dialog.textContent).toContain('даже если у вас нет замка');
  expect(api.post).not.toHaveBeenCalled();
 });
 

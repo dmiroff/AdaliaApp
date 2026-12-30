@@ -108,6 +108,7 @@ function ChapterGuide({ data, section, selected, lookup, glossary, onPreview }) 
       <article className="help-article">
         <Link className="guild-guide__return" to={helpHref(root.id)}>↑ Оглавление</Link>
         <div className="help-article__body">
+          {data.guideNotices?.[section.id] && <p><strong>{data.guideNotices[section.id]}</strong></p>}
           <p>{guideIntroductions[section.id] || root.body}</p>
           {chapters.map(topic => <section key={topic.id} id={topic.id} tabIndex="-1" aria-labelledby={`${topic.id}-title`}>
             <div className="guild-guide__heading">

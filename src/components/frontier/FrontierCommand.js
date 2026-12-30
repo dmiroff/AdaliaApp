@@ -313,7 +313,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   const site=data.landmarks?.owned?.find(s=>s.sector_id===troop.at&&s.supplied);
   const siteWarning=site?` Проверьте гарнизон «${site.name}». Без снабжённого отряда бонус отключится.`:'';
   const expansionWarning=kind==='capture'&&ownSectors.length===10
-    ? ' Это будет 11-й сектор. Если стихия потеряла 20% земель, нейтралы смогут совершать вылазки каждые 12 часов и нападать на поселение раз в сутки даже без замка. Проверьте гарнизон.'
+    ? ' Это будет 11-й сектор. Чем больше владений у гильдии, тем чаще на неё нападают нейтралы. Проверьте гарнизон поселения, даже если у вас нет замка.'
     : '';
   const warning=siteWarning+expansionWarning;
   if(!path)return title+warning;
@@ -453,7 +453,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   {!data&&!error&&<p role="status">Собираем донесения…</p>}{data?.available===false&&<p className="frontier-note" role="status">{data.reason}</p>}
   {data?.available&&<>
     <details><summary>Когда нападают нейтралы</summary>
-     <p>Нейтралы защищают свои земли с первого дня. Вылазки, засады и осады начинаются, когда гильдии вместе захватят хотя бы 20% земель этой стихии.</p>
+     <p>Нейтралы защищают свои земли с первого дня. Чем больше владений у гильдии, тем чаще на неё нападают нейтралы. Перед захватом следующего сектора проверьте гарнизон и запасы.</p>
     </details>
     {data.castle_offers?.length>0&&<Button variant="outline-secondary" onClick={()=>setTab('wars')}>
       Передача замков · {data.castle_offers.length}
