@@ -38,6 +38,18 @@ test('broken links and unsupported schemas fail visibly rather than showing inco
   expect(helpIdFromHash('#%xx')).toBe('');
 });
 
+test('guild guides explain placement and the two tariffs without server labels', () => {
+  const guilds = data.topics.filter(topic => ['castles', 'settlements', 'frontier'].includes(topic.category));
+  for (const topic of guilds) {
+    expect(topic.body).not.toMatch(/на зеркале|на основе|на тестовом сервере/iu);
+  }
+  const formation = guilds.find(topic => topic.id === 'guide-как-основать-поселение-и-выбрать-стихию');
+  expect(formation.body).toContain('Откройте ссылку из сообщения.');
+  const rosters = guilds.filter(topic => topic.id.startsWith('guide-войска-и-герои-поселения-'));
+  expect(rosters).toHaveLength(10);
+  rosters.forEach(topic => expect(topic.body).toContain('без карты, справа с картой'));
+});
+
 test('the siege guide explains defence and timing without exposing enemy scaling', () => {
   const siege = data.topics.find(topic => topic.id === 'guide-как-защитить-замок-в-20-00');
   expect(siege.body).toContain('20:00 МСК');
