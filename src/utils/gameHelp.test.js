@@ -29,6 +29,7 @@ test('glossary matches complete Russian words, longest names and inflected attri
 
 test('broken links and unsupported schemas fail visibly rather than showing incomplete rules', () => {
   expect(() => validateHelp({ ...data, schemaVersion: 2 })).toThrow();
+  expect(() => validateHelp({ ...data, guildTerms: [{ ...data.guildTerms[0], chapter: 'missing' }] })).toThrow();
   expect(() => validateHelp({ ...data, topics: [{ ...data.topics[0], related: ['missing'] }] })).toThrow();
   expect(helpIdFromHash('#%D1%81%D0%B8%D0%BB%D0%B0')).toBe('сила');
   expect(helpIdFromHash('#%xx')).toBe('');

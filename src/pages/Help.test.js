@@ -89,6 +89,31 @@ test.each(['castles', 'settlements', 'frontier'])('the %s guide keeps all chapte
   expect(document.activeElement.id).toBe(id);
 });
 
+test.each([
+  ['замки', 'баллисту', '4 ОД', 'guide-стена-таран-баллиста-и-знамя'],
+  ['поселения', 'воплощения', 'призыва героев', 'guide-склад-воплощения-и-материалы'],
+  ['карта', 'провиант', 'для живых бойцов', 'guide-снабжение-отряда-и-гарнизона'],
+])('the %s guide shows a definition and opens the relevant chapter', async (id, word, hint, chapter) => {
+  await mount('/help#' + id);
+  const term = [...container.querySelectorAll('.help-term')].find(button => button.textContent.toLowerCase() === word);
+  act(() => Simulate.mouseEnter(term));
+  expect(container.querySelector('[role="dialog"]').textContent).toContain(hint);
+  act(() => Simulate.click(term));
+  expect(container.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  act(() => container.querySelector('.help-preview__link').click());
+  expect(container.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.activeElement.id).toBe(chapter);
+});
+
+test('the name of an abode does not open a settlement definition', async () => {
+  await mount('/help#замки');
+  const term = [...container.querySelectorAll('.help-term')].find(button => button.textContent === 'Сердце цветения');
+  act(() => Simulate.click(term));
+  expect(container.querySelector('[role="dialog"]').textContent).toContain('Л031');
+  act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  expect(document.activeElement).toBe(term);
+});
+
 test('a search result opens the relevant chapter and the guide links switch to another guide', async () => {
   await mount();
   const input = container.querySelector('input[type="search"]');

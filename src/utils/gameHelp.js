@@ -11,6 +11,11 @@ export function validateHelp(data) {
       throw new Error('Некорректная статья справки');
     }
   });
+  if (data.guildTerms !== undefined && (!Array.isArray(data.guildTerms) || data.guildTerms.some(term =>
+    typeof term.title !== 'string' || typeof term.body !== 'string' || !ids.has(term.chapter)
+    || !Array.isArray(term.aliases) || term.aliases.some(alias => typeof alias !== 'string')))) {
+    throw new Error('Некорректная подсказка в справке гильдии');
+  }
   return data;
 }
 

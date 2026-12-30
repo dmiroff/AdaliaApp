@@ -13,25 +13,30 @@ const classGuideId = 'дерево-классов';
 const guildIntroductions = {
   castles: 'В каждой из 11 Обителей есть замок. Чтобы защитить его, придите в Обитель к 20:00 МСК в день осады. В бой с вами пойдут боевые спутники.',
   settlements: 'Помочь со строительством может каждый участник гильдии. Придите в ту же часть Диких Земель, где находится поселение, и внесите материалы в «Сердце поселения».',
-  frontier: 'В «Казне» можно внести монеты или далеоны. В «Донесениях» видны итоги походов. Офицеры отдают приказы. Глава и заместитель также заключают договоры и торгуют.',
+  frontier: 'Откройте «Карта» → «Дикие Земли». Чтобы усилить отряд, выберите его в «Армиях» и нажмите «Сопровождать». Для боя за сектор с другой гильдией запишитесь отдельно.',
 };
 
 const kindNames = { guide: 'Раздел', attribute: 'Атрибут', skill: 'Навык', talent: 'Талант',
   parameter: 'Параметр', term: 'Механика', eon: 'Эон', handbook: 'Руководство', spell: 'Заклинание',
   trauma: 'Травма', injury: 'Повреждение', profession: 'Ремесло', condition: 'Состояние' };
 
-function HelpText({ text, glossary, currentId, onPreview }) {
+function HelpText({ text, glossary, currentId, onPreview, once = false }) {
+  const seen = new Set();
   return text.split(/\n\s*\n/).map((paragraph, index) => paragraph.startsWith('## ')
     ? <h3 key={index}>{paragraph.slice(3)}</h3>
     : <p key={index}>
-        {splitHelpTerms(paragraph, glossary, currentId).map((part, partIndex) => typeof part === 'string' ? part
-          : <button key={partIndex} type="button" className="help-term" aria-haspopup="dialog"
+        {splitHelpTerms(paragraph, glossary, currentId).map((part, partIndex) => {
+          if (typeof part === 'string') return part;
+          if (once && seen.has(part.topic)) return part.text;
+          seen.add(part.topic);
+          return <button key={partIndex} type="button" className="help-term" aria-haspopup="dialog"
               aria-label={`Подробнее: ${part.text}`}
               onMouseEnter={event => onPreview(part.topic, event.currentTarget, 'hover')}
               onFocus={event => onPreview(part.topic, event.currentTarget, 'focus')}
               onClick={event => onPreview(part.topic, event.currentTarget, 'click')}>
               {part.text}
-            </button>)}
+            </button>;
+        })}
       </p>);
 }
 
@@ -95,7 +100,7 @@ function GuildGuide({ data, section, selected, lookup, glossary, onPreview }) {
               <h2 id={`${topic.id}-title`}>{topic.title}</h2>
               <CopyLink id={topic.id} label={`Скопировать ссылку на раздел «${topic.title}»`} />
             </div>
-            <HelpText text={topic.body} currentId={topic.id} glossary={glossary} onPreview={onPreview} />
+            <HelpText once text={topic.body} currentId={topic.id} glossary={glossary} onPreview={onPreview} />
             {topic.related.filter(id => lookup.get(id).category !== section.id && id.startsWith('guide-'))
               .map(id => <p key={id}><Link to={helpHref(id)}>{lookup.get(id).title} →</Link></p>)}
           </section>)}
@@ -148,9 +153,13 @@ export default function Help() {
   const resultCount = filtered.length + classesFound.length;
   const lookup = useMemo(() => new Map((topics || []).map(topic => [topic.id, topic])), [topics]);
   const selected = lookup.get(selectedId);
-  const glossary = useMemo(() => buildGlossary(topics || [], selected), [topics, selected]);
   const section = data?.categories.find(item => item.id === selected?.category);
   const showGuildGuide = Boolean(guildIntroductions[section?.id]);
+  const glossary = useMemo(() => {
+    if (!showGuildGuide) return buildGlossary(topics || [], selected);
+    // Only reviewed game terms belong here. «Жизнь» in a roster is an element, not a stat.
+    return buildGlossary(data.guildTerms || []);
+  }, [data, topics, selected, showGuildGuide]);
   const isSectionRoot = section?.root === selected?.id;
 
   const closePreview = useCallback((restoreFocus = false) => {
@@ -236,9 +245,21 @@ export default function Help() {
     if (!query && value !== 'all') openTopic(data.categories.find(item => item.id === value).root);
   };
 
+  const previewPanel = preview && <div ref={previewRef} className="help-preview" role="dialog" tabIndex="-1" aria-modal="false"
+      aria-labelledby="help-preview-title" style={{ left: preview.left, top: preview.top, bottom: preview.bottom, width: preview.width, maxHeight: preview.maxHeight }}
+      onMouseEnter={() => clearTimeout(closeTimer.current)} onMouseLeave={leavePreview}>
+      <div className="help-preview__heading"><strong id="help-preview-title">{preview.topic.title}</strong>
+        <button type="button" aria-label="Закрыть подсказку" onClick={() => closePreview(true)}>×</button></div>
+      <p>{preview.topic.body.length > 600 ? `${preview.topic.body.slice(0, 600)}…` : preview.topic.body}</p>
+      <button type="button" className="help-preview__link" onClick={() => openTopic(preview.topic.chapter || preview.topic.id)}>Открыть статью →</button>
+    </div>;
+
   if (showGuildGuide) {
-    return <GuildGuide data={data} section={section} selected={selected} lookup={lookup}
-      glossary={glossary} onPreview={showPreview} />;
+    return <>
+      <GuildGuide data={data} section={section} selected={selected} lookup={lookup}
+        glossary={glossary} onPreview={showPreview} />
+      {previewPanel}
+    </>;
   }
 
   return <main className="game-help" aria-labelledby="help-title">
@@ -333,13 +354,6 @@ export default function Help() {
         </article>
       </div>
     </>}
-    {preview && <div ref={previewRef} className="help-preview" role="dialog" tabIndex="-1" aria-modal="false"
-      aria-labelledby="help-preview-title" style={{ left: preview.left, top: preview.top, bottom: preview.bottom, width: preview.width, maxHeight: preview.maxHeight }}
-      onMouseEnter={() => clearTimeout(closeTimer.current)} onMouseLeave={leavePreview}>
-      <div className="help-preview__heading"><strong id="help-preview-title">{preview.topic.title}</strong>
-        <button type="button" aria-label="Закрыть подсказку" onClick={() => closePreview(true)}>×</button></div>
-      <p>{preview.topic.body.length > 600 ? `${preview.topic.body.slice(0, 600)}…` : preview.topic.body}</p>
-      <button type="button" className="help-preview__link" onClick={() => openTopic(preview.topic.id)}>Открыть статью →</button>
-    </div>}
+    {previewPanel}
   </main>;
 }
