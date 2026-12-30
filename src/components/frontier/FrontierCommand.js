@@ -50,6 +50,58 @@ function AttackCountdown({deadline, clock, frozen}) {
  return <span> · Осталось {hours > 0 && hours + ' ч '}{minutes} мин {seconds % 60} сек</span>;
 }
 
+function CastleTransfers({data, guildName, order, disabled}){
+ const [recipient,setRecipient]=useState('');
+ const [sector,setSector]=useState('');
+ const offers=data.castle_offers||[];
+ const holdings=data.castle_holdings||[];
+ const canLead=data.can_lead_map??data.leader;
+ const atWar=id=>data.wars.some(w=>w.status==='active'&&w.sides.flat().includes(id));
+ const allies=data.treaties.filter(t=>t.kind==='alliance'&&t.status==='active'&&(!t.expires||t.expires>data.clock))
+   .map(t=>t.guilds.find(id=>id!==data.guild_id)).filter(id=>id!=null&&!atWar(id));
+ const available=holdings.filter(c=>!c.under_siege&&!offers.some(o=>o.sector===c.sector));
+ const castle=available.find(c=>c.sector===sector);
+ if(!offers.length&&(!canLead||!holdings.length))return null;
+ return <section className="frontier-command-card" aria-label="Передача замков">
+  <h3>Передача замков</h3>
+  <p>Передать замок можно союзникам, когда обе гильдии вне войны. У получателя есть сутки на ответ. Земля остаётся у владельца.</p>
+  {canLead&&holdings.length>0&&available.length===0&&!offers.length&&<p>Дождитесь окончания осады.</p>}
+  {offers.map(o=>{
+   const outgoing=o.from===data.guild_id;
+   const canAccept=allies.includes(o.from)&&!atWar(data.guild_id);
+   return <div key={o.id}>
+    <p>{o.name} · {guildName(o.from)} → {guildName(o.to)} · до {attackTime(o.expires)}</p>
+    {canLead&&<>
+     {!outgoing&&<Button disabled={disabled||!canAccept} onClick={()=>order('accept_castle',{offer:o.id},
+       'Принять замок '+o.name,'Ваша гильдия получит замок со всеми постройками и содержимым склада.')}>Принять замок</Button>}
+     <Button variant="outline-secondary" disabled={disabled} onClick={()=>order('decline_castle',{offer:o.id},
+       outgoing?'Отозвать предложение':'Отказаться от замка',o.name+' останется у владельца.')}>
+       {outgoing?'Отозвать предложение':'Отказаться'}
+     </Button>
+    </>}
+   </div>;
+  })}
+  {canLead&&available.length>0&&<>{atWar(data.guild_id)?<p>Сначала завершите войны вашей гильдии.</p>:
+   !allies.length?<p>Для передачи нужен союзник вне войны.</p>:<>
+    <div className="frontier-command-fields">
+     <Select label="Замок для передачи" value={sector} onChange={setSector}>
+      <option value="">Выберите замок</option>
+      {available.map(c=><option key={c.sector} value={c.sector}>{c.name} · {c.sector}</option>)}
+     </Select>
+     <Select label="Союзная гильдия" value={recipient} onChange={setRecipient}>
+      <option value="">Выберите союзника</option>
+      {allies.map(id=><option key={id} value={id}>{guildName(id)}</option>)}
+     </Select>
+    </div>
+    <Button disabled={disabled||!castle||recipient===''||!allies.includes(Number(recipient))}
+     onClick={()=>order('offer_castle',{sector,guild:Number(recipient)},'Передать замок '+castle.name,
+       'После согласия гильдии «'+guildName(Number(recipient))+'» ей перейдут замок, постройки и содержимое склада.')}>
+     Предложить передачу
+    </Button>
+   </>}</>}
+ </section>;
+}
+
 function IncomingAttacks({data,guildName,onOpen,polygon}){
  const attacks=Array.isArray(data.incoming_attacks)?[...data.incoming_attacks].sort((a,b)=>a.attack_at-b.attack_at):[];
  const hasBase=!data.bases||data.bases.some(base=>base.guild_id===data.guild_id);
@@ -60,20 +112,20 @@ function IncomingAttacks({data,guildName,onOpen,polygon}){
    const sector=data.sectors?.find(s=>s.id===attack.sector);
    const attendance = data.field_attendance?.find(row => row.id === attack.id);
    const count = attendance?.count ?? attack.defenders_joined;
-   const manualSiege=attack.action==='siege'&&attack.attacker_guild_id==null;
+   const manualSiege=attack.action==='siege';
    const canReinforce=data.can_manage&&hasBase&&!manualSiege&&canReinforceSector(data,attack.sector,sector);
    return <li key={attack.id} className="frontier-incoming-attack">
     <div>
      <h4>{attackTitles[attack.action]||'Нападение'} · {attack.label&&attack.label!==attack.sector?`${attack.label} (${attack.sector})`:attack.sector}</h4>
      <p>Нападающие: {attack.attacker_guild_id==null?'Местные войска':guildName(attack.attacker_guild_id)}.
-      {' '}{attack.troops==null?'Численность неизвестна.':`Бойцов: ${n(attack.troops)}.`}</p>
+      {' '}{manualSiege&&attack.attacker_guild_id!=null?'':attack.troops==null?'Численность неизвестна.':`Бойцов: ${n(attack.troops)}.`}</p>
      {attack.defender_guild_id!==data.guild_id&&<p>Защитник: {guildName(attack.defender_guild_id)}.</p>}
      <p className="frontier-incoming-time">Начало атаки <time dateTime={new Date(attack.attack_at*1000).toISOString()}>{attackTime(attack.attack_at)}</time>
       {Number.isFinite(data.clock) && <AttackCountdown deadline={attack.attack_at} clock={data.clock} frozen={polygon}/>}
      </p>
      {count != null && <p>Записались на защиту · {count}{attendance?.joined && ' · Вы участвуете'}</p>}
-     {manualSiege&&<p>До начала осады войдите в Обитель замка в игре. Оставьте защитника на земле у знамени. Если враги удержат донжон два раунда, замок падёт.</p>}
-     {attack.action==='siege'&&!manualSiege&&<p>Межгильдейская осада рассчитывается как автобой. Подкрепление к замку можно отправить до начала атаки.</p>}
+     {manualSiege&&attack.attacker_guild_id==null&&<p>До начала осады войдите в Обитель замка в игре. Оставьте защитника на земле у знамени. Если враги удержат донжон два раунда, замок падёт.</p>}
+     {manualSiege&&attack.attacker_guild_id!=null&&<p>До начала осады войдите в Обитель замка. Защищают замок игроки и их боевые спутники.</p>}
     </div>
     <div className="frontier-incoming-actions">
      <Button variant="outline-secondary" onClick={()=>onOpen(attack,false)}>К сектору</Button>
@@ -263,8 +315,8 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
   if(!path)return title+warning;
   const seconds=(path.length-1)*60;
   const target=data.sectors.find(cell=>cell.id===destination);
-  const enemy=kind==='siege'?target?.features?.find(f=>f.kind==='castle')?.owner:target?.owner;
-  const duration=enemy!=null&&enemy!==data.guild_id&&kind!=='reinforce'?Math.max(seconds,kind==='siege'?1800:600):seconds;
+  const enemy=target?.owner;
+  const duration=enemy!=null&&enemy!==data.guild_id&&kind!=='reinforce'?Math.max(seconds,600):seconds;
   const supplies=['food','essence'].filter(key=>troop.daily?.[key]>0).map(key=>`${resourceNames[key]} ${n((troop.supply?.[key]||0)/troop.daily[key])} сут.`);
   return `${title} Путь ${path.map(locationName).join(' → ')}. Ожидается ${attackTime(data.clock+duration)}. ${supplies.length?'Запас отряда · '+supplies.join(', '):''}${warning}`;
  };
@@ -291,7 +343,9 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
  const nextFarm=data?.prices?.farms?.[nextFarmLevel];
  const farmTitle=value=>value==='essence'?'Источник эссенции':'Ферма';
  const activeWars=data?.wars?.filter(w=>w.status==='active')||[],war=activeWars.find(w=>w.id===peaceWar);
- const assetOptions=(data?.sectors||[]).flatMap(s=>[{id:'sector:'+s.id,kind:'sector',sector:s.id,name:s.id,owner:s.owner},...(s.features||[]).filter(f=>f.kind==='castle').map(f=>({id:`castle:${s.id}:${f.castle_id}`,kind:'castle',sector:s.id,castle_id:f.castle_id,name:f.name,owner:f.owner}))]).filter(t=>war&&war.sides.flat().includes(t.owner)&&!(t.kind===war.objective.kind&&t.sector===war.objective.sector));
+ const assetOptions=(data?.sectors||[]).filter(s=>war&&war.sides.flat().includes(s.owner)&&
+   !(war.objective.kind==='sector'&&s.id===war.objective.sector))
+   .map(s=>({id:'sector:'+s.id,kind:'sector',sector:s.id,name:s.id,owner:s.owner}));
  const addTerm=()=>{const asset=assetOptions.find(x=>x.id===termAsset);if(!asset||termOwner==='')return;const {id,...t}=asset;if(!terms.some(v=>v.kind===t.kind&&v.sector===t.sector&&v.castle_id===t.castle_id))setTerms([...terms,{...t,owner:Number(termOwner)}]);};
  const selectSector=id=>{setSector(id);setRoadTo('');setSectorFocus(null);};
  const openIncoming=(attack,reinforce)=>{
@@ -397,6 +451,9 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     <details><summary>Когда нападают нейтралы</summary>
      <p>Каждая стихия начинает вылазки, засады и осады после захвата гильдиями 20% её земель. На осаду замка выходят 24 бойца. После потери 60% земель их число растёт до 60. Защита своих земель действует всегда.</p>
     </details>
+    {data.castle_offers?.length>0&&<Button variant="outline-secondary" onClick={()=>setTab('wars')}>
+      Передача замков · {data.castle_offers.length}
+    </Button>}
     <IncomingAttacks data={data} guildName={guild} onOpen={openIncoming} polygon={!!polygon}/>
     {data.landmarks?.active?.length > 0 && <details className="frontier-incoming">
       <summary>Бонусы владений · {data.landmarks.active.length}</summary>
@@ -483,7 +540,7 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
     </div>
     {options.reason&&<p>{options.reason}</p>}
     {targetAction&&data.march_routes&&!routeTo(a,sector)&&<p>Нет известного пути. Проверьте владения и право прохода.</p>}
-    <Button disabled={!targetAction||!!data.march_routes&&!routeTo(a,sector)} onClick={()=>order('move',{army,sector,action:targetAction},
+    <Button disabled={!targetAction||(!!data.march_routes&&!routeTo(a,sector))} onClick={()=>order('move',{army,sector,action:targetAction},
       `${actions[targetAction]} ${sector}`,describeMarch(a,sector,targetAction))}>Отправить армию</Button>
    {canJoin&&ownSectors.some(cell=>cell.id===a.at)&&<div className="frontier-command-fields"><Select label="Груз с местного склада" value={resource} onChange={setResource}>{resourceOptions}</Select><NumberField label="Количество груза" value={amount} onChange={setAmount}/><Button onClick={()=>order('load_cargo',{army,cargo:{[resource]:Number(amount)}},'Погрузить местные ресурсы','Груз останется у армии до её возвращения.')}>Забрать груз</Button></div>}</>}
    </div>}
@@ -576,12 +633,13 @@ export default function FrontierCommand({polygon=null,enabled=isFrontierObservat
    {(data.trades||[]).map(t=><div key={t.id} className="frontier-command-card"><p>{guild(t.seller)} → {guild(t.buyer)}: {t.unit_name||resourceNames[t.resource]||t.resource} ×{n(t.amount)}, {n(t.price)} монет · {statuses[t.status]||t.status}</p>{leader&&t.status==='offered'&&<>{t.buyer===data.guild_id&&<Button onClick={()=>order('accept_trade',{trade:t.id},'Принять поставку',`Списать ${n(t.price)} монет. ${t.unit?'Бойцы прибудут в гарнизон':'Товар прибудет'} караваном.`)}>Принять</Button>}<Button onClick={()=>order('cancel_trade',{trade:t.id},'Отклонить или отменить поставку',t.unit?'Бойцы вернутся в гарнизон продавца.':'Зарезервированный товар вернётся продавцу.')}>Отменить</Button></>}</div>)}
   </>}
   {tab==='wars'&&<>
+   <CastleTransfers data={data} guildName={guild} order={order} disabled={busy||!!pending||data.syncing}/>
    {leader&&<><div className="frontier-command-fields"><Select label="Другая гильдия" value={other} onChange={setOther}><option value="">Выберите гильдию</option>{data.guilds.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select><Select label="Договор" value={contract} onChange={setContract}>{Object.entries(treaties).filter(([id])=>id!=='truce').map(([id,title])=><option key={id} value={id}>{title}</option>)}</Select></div><Button disabled={other===''} onClick={()=>order('propose_treaty',{guild:Number(other),type:contract},`Предложить: ${treaties[contract]}`,'100 далеонов резервируются до принятия. При отказе или истечении срока возвращаются.')}>Предложить договор</Button>
    <h3>Объявление войны</h3><div className="frontier-command-fields"><label>Разведанный сектор цели<Form.Control value={sector} onChange={e=>setSector(e.target.value.toUpperCase())}/></label><Select label="Цель войны" value={objective} onChange={setObjective}><option value="sector">Удержание сектора</option><option value="castle">Захват замка в секторе</option></Select></div><Button disabled={other===''||!sector} variant="danger" onClick={()=>order('declare_war',{guild:Number(other),sector,objective},'Объявить войну','Оформление: 100 далеонов. Победы, набеги и удержание цели изменяют счёт до ±100.')}>Объявить войну</Button></>}
    <h3>Договоры</h3>{data.treaties.map(t=><div className="frontier-command-card" key={t.id}><strong>{treaties[t.kind]} · {t.guilds.map(guild).join(' / ')}</strong><p>{statuses[t.status]||t.status}{t.expires?` · До ${when(t.expires)}`:''}{t.break_until?` · Запрет атак до ${when(t.break_until)}`:''}</p>{leader&&t.status==='proposed'&&<>{t.proposer!==data.guild_id&&<Button onClick={()=>order('accept_treaty',{treaty:t.id},'Принять договор','Условия начнут действовать сразу после принятия.')}>Принять</Button>}<Button onClick={()=>order('reject_treaty',{treaty:t.id},'Отклонить предложение','Плата вернётся инициатору.')}>Отклонить</Button></>}{leader&&t.status==='active'&&t.kind!=='truce'&&<Button onClick={()=>order('break_treaty',{treaty:t.id},'Расторгнуть договор','После разрыва ненападения или союза атаки запрещены ещё трое суток.')}>Расторгнуть</Button>}</div>)}
    <h3>Войны</h3>{data.wars.map(w=><div key={w.id} className="frontier-command-card"><strong>{w.sides[0].map(guild).join(', ')} против {w.sides[1].map(guild).join(', ')}</strong><p>Цель: {w.objective.name||w.objective.sector} · {w.objective.kind==='castle'?'Замок':'Сектор'} · {statuses[w.status]}</p><div className="frontier-war-score" role="meter" aria-label="Счёт войны" aria-valuemin={-100} aria-valuemax={100} aria-valuenow={w.score}><span style={{left:`${(w.score+100)/2}%`}}/></div><p>−100 ← <strong>{n(w.score)}</strong> → +100</p>{w.truce_until&&<p>Перемирие до {when(w.truce_until)}. {w.peace_kind==='negotiated'?'Владения переданы по согласованным условиям.':'Закреплён фактический контроль.'}</p>}{leader&&w.status==='active'&&!w.sides.flat().includes(data.guild_id)&&w.sides.flat().map(ally=><Button key={ally} onClick={()=>order('join_war',{war:w.id,ally},`Вступить в войну на стороне ${guild(ally)}`,'Нужен союз. Оформление: 100 далеонов; договоры с противником проверяются.')}>Поддержать {guild(ally)}</Button>)}</div>)}
-   {leader&&activeWars.some(w=>w.sides.flat().includes(data.guild_id))&&<><h3>Досрочный мир</h3><p>Цель войны обязательно переходит победителю. Остальные владения добавляйте по договорённости. Нужны согласия глав обеих сторон и владельцев уступаемых земель. Оформление — 100 далеонов, при отказе резерв возвращается.</p><div className="frontier-command-fields"><Select label="Война для мира" value={peaceWar} onChange={id=>{setPeaceWar(id);setTerms([]);}}><option value="">Выберите войну</option>{activeWars.filter(w=>w.sides.flat().includes(data.guild_id)).map(w=><option key={w.id} value={w.id}>{w.objective.name||w.objective.sector} · счёт {n(w.score)}</option>)}</Select>{war&&<Select label="Победитель, получающий цель" value={winner} onChange={setWinner}>{war.sides.map((s,i)=><option key={i} value={i}>{guild(s[0])}</option>)}</Select>}</div>{war&&<><p>Обязательная передача: {war.objective.name||war.objective.sector} → {guild(war.sides[Number(winner)][0])}.</p><div className="frontier-command-fields"><Select label="Дополнительное владение" value={termAsset} onChange={setTermAsset}><option value="">Выберите уступку или возврат</option>{assetOptions.map(t=><option key={t.id} value={t.id}>{t.name} · {guild(t.owner)}</option>)}</Select><Select label="Передать гильдии" value={termOwner} onChange={setTermOwner}><option value="">Получатель</option>{war.sides.flat().map(id=><option key={id} value={id}>{guild(id)}</option>)}</Select><Button onClick={addTerm}>Добавить условие</Button></div>{terms.map((t,i)=><p key={i}>{t.name} → {guild(t.owner)} <Button size="sm" onClick={()=>setTerms(terms.filter((_,j)=>j!==i))}>Убрать</Button></p>)}<Button onClick={()=>order('propose_peace',{war:peaceWar,winner:Number(winner),terms:terms.map(({kind,sector,castle_id,owner})=>({kind,sector,...(castle_id!==undefined?{castle_id}:{}),owner}))},'Предложить досрочный мир',`Цель → ${guild(war.sides[Number(winner)][0])}; дополнительных передач: ${terms.length}. Зарезервировать 100 далеонов.`)}>Отправить условия мира</Button></>}</>}
-   {(data.peace_offers||[]).map(o=><div className="frontier-command-card" key={o.id}><h4>Условия мира · {statuses[o.status]||o.status}</h4>{o.terms.map((t,i)=><p key={i}>{t.mandatory?'Цель войны: ':''}{t.name||t.sector} → {guild(t.owner)}</p>)}<p>Согласились: {o.accepted.map(guild).join(', ')}. Требуются: {o.required.map(guild).join(', ')}. До {when(o.expires)}.</p>{leader&&o.status==='proposed'&&<>{o.required.includes(data.guild_id)&&!o.accepted.includes(data.guild_id)&&<Button onClick={()=>order('accept_peace',{offer:o.id},'Принять все условия мира','При последнем согласии цель и перечисленные владения передаются сразу. Начинается перемирие на неделю.')}>Принять условия</Button>}<Button onClick={()=>order('reject_peace',{offer:o.id},'Отклонить условия мира','Война продолжится, резерв оформления вернётся инициатору.')}>Отклонить</Button></>}</div>)}
+   {leader&&activeWars.some(w=>w.sides.flat().includes(data.guild_id))&&<><h3>Досрочный мир</h3><p>Если цель войны — сектор, он переходит победителю. Замок остаётся у текущего владельца. Остальные владения добавляйте по договорённости. Нужны согласия глав обеих сторон и владельцев уступаемых земель. Оформление — 100 далеонов, при отказе резерв возвращается.</p><div className="frontier-command-fields"><Select label="Война для мира" value={peaceWar} onChange={id=>{setPeaceWar(id);setTerms([]);}}><option value="">Выберите войну</option>{activeWars.filter(w=>w.sides.flat().includes(data.guild_id)).map(w=><option key={w.id} value={w.id}>{w.objective.name||w.objective.sector} · счёт {n(w.score)}</option>)}</Select>{war&&<Select label="Победитель" value={winner} onChange={setWinner}>{war.sides.map((s,i)=><option key={i} value={i}>{guild(s[0])}</option>)}</Select>}</div>{war&&<><p>{war.objective.kind==='castle'?'Замок остаётся у владельца':('Передача сектора '+war.objective.sector+' → '+guild(war.sides[Number(winner)][0]))}.</p><div className="frontier-command-fields"><Select label="Дополнительное владение" value={termAsset} onChange={setTermAsset}><option value="">Выберите уступку или возврат</option>{assetOptions.map(t=><option key={t.id} value={t.id}>{t.name} · {guild(t.owner)}</option>)}</Select><Select label="Передать гильдии" value={termOwner} onChange={setTermOwner}><option value="">Получатель</option>{war.sides.flat().map(id=><option key={id} value={id}>{guild(id)}</option>)}</Select><Button onClick={addTerm}>Добавить условие</Button></div>{terms.map((t,i)=><p key={i}>{t.name} → {guild(t.owner)} <Button size="sm" onClick={()=>setTerms(terms.filter((_,j)=>j!==i))}>Убрать</Button></p>)}<Button onClick={()=>order('propose_peace',{war:peaceWar,winner:Number(winner),terms:terms.map(({kind,sector,castle_id,owner})=>({kind,sector,...(castle_id!==undefined?{castle_id}:{}),owner}))},'Предложить досрочный мир',`${war.objective.kind==='castle'?'Замок остаётся у владельца':'Цель → '+guild(war.sides[Number(winner)][0])}; дополнительных передач: ${terms.length}. Зарезервировать 100 далеонов.`)}>Отправить условия мира</Button></>}</>}
+   {(data.peace_offers||[]).map(o=><div className="frontier-command-card" key={o.id}><h4>Условия мира · {statuses[o.status]||o.status}</h4>{o.terms.map((t,i)=><p key={i}>{t.mandatory?'Цель войны: ':''}{t.name||t.sector} → {guild(t.owner)}</p>)}<p>Согласились: {o.accepted.map(guild).join(', ')}. Требуются: {o.required.map(guild).join(', ')}. До {when(o.expires)}.</p>{leader&&o.status==='proposed'&&<>{o.required.includes(data.guild_id)&&!o.accepted.includes(data.guild_id)&&<Button onClick={()=>order('accept_peace',{offer:o.id},'Принять все условия мира','При последнем согласии передаются указанные секторы. Начинается перемирие на неделю.')}>Принять условия</Button>}<Button onClick={()=>order('reject_peace',{offer:o.id},'Отклонить условия мира','Война продолжится, резерв оформления вернётся инициатору.')}>Отклонить</Button></>}</div>)}
   </>}
   {tab==='treasury'&&(polygon?<div className="frontier-command-card">
    <h3>Казна тестовой гильдии</h3>

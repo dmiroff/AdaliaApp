@@ -2,7 +2,7 @@ import React, {useEffect, useId, useState} from 'react';
 import {Button, Form} from 'react-bootstrap';
 
 export const marchActions={
-  capture:'Захватить сектор', raid:'Совершить набег', reinforce:'Усилить гарнизон', siege:'Осадить замок'
+  capture:'Захватить сектор', raid:'Совершить набег', reinforce:'Усилить гарнизон'
 };
 
 function attackCondition(data, owner, castle=false){
@@ -23,24 +23,17 @@ export function canReinforceSector(data, sectorId, sector){
   const friendly=owner=>owner===data.guild_id||(data.treaties||[]).some(t=>
     t.kind==='alliance'&&t.guilds.includes(owner)&&t.status==='active'&&(!t.expires||t.expires>data.clock));
   return Boolean((sector&&!sector.stale&&friendly(sector.owner))||(data.bases||[]).some(base=>
-    friendly(base.guild_id)&&base.entries?.includes(sectorId))||
-    (!sector?.stale&&sector?.features?.some(feature=>feature.kind==='castle'&&friendly(feature.owner)))||
-    (data.incoming_attacks||[]).some(attack=>attack.sector===sectorId&&attack.action==='siege'&&
-      attack.attacker_guild_id!=null&&friendly(attack.defender_guild_id)));
+    friendly(base.guild_id)&&base.entries?.includes(sectorId)));
 }
 
 export function marchOptions(data, sectorId, sector){
   const moves=canReinforceSector(data,sectorId,sector)?['reinforce']:[];
   if(!sector||sector.stale)return {moves,reason:moves.length
-    ? 'Свой или союзный вход в поселение либо замок можно усилить до разведки сектора.'
+    ? 'Свой или союзный вход в поселение можно усилить до разведки сектора.'
     : 'Сначала разведайте сектор.'};
   const reason=attackCondition(data,sector.owner);
   if(!reason)moves.push('capture','raid');
-  const castle=sector.features?.find(f=>f.kind==='castle');
-  if(!castle)return {moves,reason:moves.length?'':reason};
-  const siegeReason=castle.legacy_siege?'На замок уже назначена осада.':attackCondition(data,castle.owner,true);
-  if(!siegeReason)moves.push('siege');
-  return {moves,reason:siegeReason};
+  return {moves,reason:moves.length?'':reason};
 }
 
 export function FrontierSectorPanel({sector, brief, onClose, children}){
@@ -82,8 +75,15 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
   const noPath=currentArmy&&data.march_routes&&!data.march_routes[currentArmy.at]?.[sectorId];
   const blocked=disabled||data.syncing;
   const owner=sector?.ownership_lost?'Владение потеряно':sector?(sector.owner===null?'Дикие Земли':guildName(sector.owner)):'Разведданных нет';
-  const canForm=!!moves.length&&(!data.armies.length||requestedAction?.action==='reinforce'&&
-    Object.values(data.home_units||{}).some(count=>count>0));
+  const castle=sector?.features?.find(f=>f.kind==='castle');
+  const canApply=data.can_lead_map??data.leader;
+  const siegeReason=data.polygon?'На полигоне доступны осады нейтралов. Для боя игроков откройте игровую карту.':
+    castle?.owner===null?'Свободный замок можно занять в Обители через «Заявить права».':
+    castle?.legacy_siege?'На замок уже назначена осада.':
+    sector?.stale?'Обновите разведку, чтобы узнать владельца замка.':
+    castle?attackCondition(data,castle.owner,true):'';
+  const canForm=!!moves.length&&(!data.armies.length||(requestedAction?.action==='reinforce'&&
+    Object.values(data.home_units||{}).some(count=>count>0)));
 
   const submitMarch=()=>{
     if(!currentArmy||!action)return;
@@ -94,6 +94,15 @@ export default function FrontierSectorActions({data, sectorId, sector, guildName
 
   return <FrontierSectorPanel sector={sectorId}
     brief={sector?.stale?`${owner} · сведения устарели`:owner} onClose={onClose}>
+    {castle&&castle.owner!==data.guild_id&&<div className="frontier-sector-route">
+      <strong>{castle.name}</strong>
+      {siegeReason?<p>{siegeReason}</p>:canApply?
+        <Button disabled={blocked} onClick={()=>order('siege',{sector:sectorId,owner:castle.owner},
+          'Осадить замок '+castle.name,
+          'Заявка стоит 100 далеонов из вашего кошелька. Завтра в 20:00 МСК соберитесь в Обители замка. В бою участвуют игроки и их боевые спутники.')}>
+          Осадить замок
+        </Button>:<p>Заявку подаёт глава гильдии или заместитель.</p>}
+    </div>}
     {canCommand&&<>
       <div className="frontier-sector-primary">
         <Button disabled={blocked||scoutOnWay||scouts.length>=3} onClick={()=>

@@ -43,7 +43,7 @@ test('selecting a sector offers scouting and retains the tile when the route app
  expect(panel.textContent).toContain('Разведка → Л050');
 });
 
-test('a neutral castle can be targeted by one army and its sector yield is visible without expanding details',async()=>{
+test('a free castle requires a personal claim and its sector yield is visible without expanding details',async()=>{
  api.get.mockResolvedValue({data:{...fixture,
   sectors:[{id:'Л050',owner:null,daily:{food:30},features:[{kind:'castle',name:'Твердыня',owner:null}]}],
   armies:[{id:'a1',name:'Дозор',at:'Л049',status:'idle',units:{39:10}}]
@@ -54,7 +54,8 @@ test('a neutral castle can be targeted by one army and its sector yield is visib
  expect(panel.querySelector('.frontier-sector-yield').textContent).toContain('Добыча за сутки Провиант: 30');
  expect(panel.querySelector('.frontier-sector-feature').textContent).toContain('Твердыня');
  await click('Отправить отряд');
- expect(panel.querySelector('option[value="siege"]').textContent).toBe('Осадить замок');
+ expect(panel.querySelector('option[value="siege"]')).toBeNull();
+ expect(panel.textContent).toContain('Заявить права');
 });
 
 test('an enemy castle reports why siege is unavailable even when the sector can be attacked',async()=>{
@@ -246,23 +247,40 @@ test('a warning also offers a new reserve when a stationary army is already avai
  expect(api.post).not.toHaveBeenCalled();
 });
 
-test('a guild siege allows reinforcement to an unscouted friendly castle instead of giving manual battle instructions',async()=>{
- const ready={...fixture,bases:[{guild_id:0,entries:['Л049']}],
-  armies:[{id:'a1',name:'Резерв',at:'base:0',status:'idle',units:{39:10}}],
-  incoming_attacks:[{id:'siege',action:'siege',label:'Твердыня',sector:'Л050',defender_guild_id:0,
-   attacker_guild_id:1,attack_at:fixture.clock+600,troops:30}]};
- api.get.mockResolvedValue({data:ready});
+test('a guild siege brings defenders and companions to the abode',async()=>{
+ api.get.mockResolvedValue({data:{...fixture,incoming_attacks:[{id:'siege',action:'siege',label:'Твердыня',
+  sector:'Л050',defender_guild_id:0,attacker_guild_id:1,attack_at:fixture.clock+600}]}});
  await render();
  const incoming=container.querySelector('[aria-label="Входящие нападения"]');
- expect(incoming.textContent).toContain('Межгильдейская осада рассчитывается как автобой.');
- expect(incoming.textContent).not.toContain('войдите в Обитель замка');
- await click('Усилить гарнизон');
- const panel=container.querySelector('[aria-label="Действия с сектором"]');
- expect(panel.querySelector('h3').textContent).toBe('Л050');
- expect(panel.querySelector('select:last-of-type').value).toBe('reinforce');
- await click('Подготовить приказ');await click('Подтвердить приказ');
+ expect(incoming.textContent).toContain('войдите в Обитель замка');
+ expect(incoming.textContent).toContain('боевые спутники');
+ expect(incoming.textContent).not.toContain('Усилить гарнизон');
+});
+
+test('the map schedules a player siege without an army',async()=>{
+ api.get.mockResolvedValue({data:{...fixture,
+  sectors:[{id:'Л050',owner:null,features:[{kind:'castle',name:'Твердыня',owner:1}]}],
+  wars:[{status:'active',sides:[[0],[1]],objective:{kind:'castle',sector:'Л050'}}]}});
+ await render();
+ await click('Выбрать Л050');
+ await click('Осадить замок');
+ expect(document.querySelector('[role="dialog"]').textContent).toContain('20:00 МСК');
+ await click('Подтвердить приказ');
  expect(api.post).toHaveBeenCalledWith('/frontier-strategy/order',expect.objectContaining({
-  kind:'move',args:{army:'a1',sector:'Л050',action:'reinforce'}
+  kind:'siege',args:{sector:'Л050',owner:1}
+ }));
+});
+
+test('a deputy can accept an allied castle transfer',async()=>{
+ api.get.mockResolvedValue({data:{...fixture,leader:false,can_lead_map:true,
+  treaties:[{kind:'alliance',guilds:[0,1],status:'active'}],
+  castle_offers:[{id:'c1',name:'Твердыня',sector:'Л050',from:1,to:0,expires:fixture.clock+60}]}});
+ await render();
+ await click('Передача замков · 1');
+ await click('Принять замок');
+ await click('Подтвердить приказ');
+ expect(api.post).toHaveBeenCalledWith('/frontier-strategy/order',expect.objectContaining({
+  kind:'accept_castle',args:{offer:'c1'}
  }));
 });
 test('negotiated peace displays every concession and requires an explicit acceptance',async()=>{api.get.mockResolvedValue({data:{...fixture,peace_offers:[{id:'p1',status:'proposed',terms:[{name:'Л050',mandatory:true,owner:0},{name:'П020',owner:1}],accepted:[1],required:[0,1],expires:1794100000,participants:[0,1]}]}});await render();await click('Войны и договоры');expect(container.textContent).toContain('Цель войны: Л050');expect(container.textContent).toContain('П020');await click('Принять условия');expect(api.post).not.toHaveBeenCalled();await click('Подтвердить приказ');expect(api.post).toHaveBeenCalledWith('/frontier-strategy/order',expect.objectContaining({kind:'accept_peace',args:{offer:'p1'}}));});
