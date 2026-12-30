@@ -24,3 +24,157 @@
   color: #633d18;
 }
 .help-article__body h3:first-child { margin-top: 0; }
+
+.guild-guide {
+  --guide-top: 96px;
+  max-width: 1100px;
+  scroll-margin-top: var(--guide-top);
+}
+.guild-guide .help-sections {
+  border-top: 1px solid #ccba97;
+  border-radius: 12px 12px 0 0;
+  padding: 4px 16px 0;
+}
+.guild-guide__heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.guild-guide > .guild-guide__heading {
+  padding: 20px 30px;
+  background: #f5ecd9;
+  border: 1px solid #ccba97;
+  border-top: 0;
+}
+.guild-guide__heading h1 {
+  margin: 0;
+  font-size: clamp(28px, 3vw, 36px);
+  font-weight: 400;
+}
+.guild-guide .help-layout {
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+.guild-guide__contents {
+  top: var(--guide-top);
+  max-height: calc(100dvh - var(--guide-top) - 16px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.guild-guide__contents h2,
+.guild-guide__contents h3 {
+  margin: 0 10px 10px;
+  font-size: 19px;
+}
+.guild-guide__contents h3 {
+  margin-top: 18px;
+  font-size: 16px;
+}
+.guild-guide__contents ul {
+  max-height: none;
+  overflow: visible;
+}
+.guild-guide__contents a {
+  min-height: 44px;
+  font: 15px/1.35 system-ui, sans-serif;
+}
+.guild-guide__contents a[aria-current] {
+  background: #fff9eb;
+  border-color: #b69b6b;
+  font-weight: 600;
+}
+.guild-guide__roster {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 4px;
+}
+.guild-guide .help-article__body {
+  max-width: 72ch;
+  font-size: 17px;
+  line-height: 1.7;
+}
+.guild-guide .help-article__body > p {
+  margin-bottom: 0;
+}
+.guild-guide .help-article__body > p + section {
+  margin-top: 20px;
+}
+.guild-guide section {
+  scroll-margin-top: var(--guide-top);
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid #c9b18a;
+}
+.guild-guide section .guild-guide__heading {
+  margin-bottom: 18px;
+}
+.guild-guide section h2 {
+  font-size: clamp(22px, 2.4vw, 29px);
+  margin: 0;
+}
+.guild-guide .help-copy {
+  font-size: 13px;
+  color: #69481e;
+}
+.guild-guide__return {
+  display: none;
+}
+.guild-guide:focus,
+.guild-guide section:focus {
+  outline: none;
+}
+@media (max-width: 767px) {
+  .guild-guide {
+    --guide-top: 64px;
+  }
+  .guild-guide__end {
+    display: none;
+  }
+  .guild-guide .help-sections {
+    gap: 0;
+    justify-content: space-between;
+    padding: 0 6px;
+  }
+  .guild-guide .help-sections a {
+    padding: 0 5px;
+    font-size: 13px;
+  }
+  .guild-guide > .guild-guide__heading {
+    padding: 14px 18px;
+  }
+  .guild-guide .help-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .guild-guide__contents {
+    max-height: none;
+    overflow: visible;
+  }
+  .guild-guide__contents a {
+    padding: 8px 10px;
+  }
+  .guild-guide .help-article {
+    padding: 0 18px 24px;
+  }
+  .guild-guide__return {
+    display: flex;
+    align-items: center;
+    position: sticky;
+    top: var(--guide-top);
+    z-index: 1;
+    min-height: 44px;
+    background: #fff9eb;
+    border-bottom: 1px solid #d8c8a8;
+    margin: 0 -18px 18px;
+    padding: 0 18px;
+    font: 600 14px system-ui, sans-serif;
+  }
+  .guild-guide section {
+    scroll-margin-top: calc(var(--guide-top) + 44px);
+  }
+  .guild-guide .help-article__body {
+    font-size: 16px;
+  }
+  .guild-guide section .guild-guide__heading {
+    align-items: flex-start;
+  }
+}

@@ -66,6 +66,41 @@ test('search, reset and article links work on the full handbook', async () => {
   expect(container.querySelectorAll('.help-index li')).toHaveLength(data.topics.length);
 });
 
+test.each(['castles', 'settlements', 'frontier'])('the %s guide keeps all chapters on one page', async category => {
+  const { root: id, title } = data.categories.find(item => item.id === category);
+  const chapters = data.topics.filter(topic => topic.category === category && topic.id !== id);
+  const last = chapters.at(-1);
+  await mount(`/help#${encodeURIComponent(last.id)}`);
+  const page = container.querySelector('main');
+  expect(page.querySelector('h1').textContent).toBe(title);
+  expect(document.activeElement.id).toBe(last.id);
+  const links = [...page.querySelectorAll('nav[aria-label="Оглавление"] a')];
+  expect(links.map(link => decodeURIComponent(link.hash.slice(1)))).toEqual(chapters.map(topic => topic.id));
+  chapters.forEach(topic => {
+    const section = document.getElementById(topic.id);
+    expect(section.querySelector('h2').textContent).toBe(topic.title);
+    expect(section.textContent).toContain(topic.body.split('\n').at(-1));
+  });
+  act(() => links[0].click());
+  expect(document.activeElement.id).toBe(chapters[0].id);
+  expect(container.querySelector('main')).toBe(page);
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  act(() => page.querySelector('.guild-guide__return').click());
+  expect(document.activeElement.id).toBe(id);
+});
+
+test('a search result opens the relevant chapter and the guide links switch to another guide', async () => {
+  await mount();
+  const input = container.querySelector('input[type="search"]');
+  act(() => Simulate.change(input, { target: { value: 'Стоимость построек замка' } }));
+  act(() => container.querySelector('.help-index a').click());
+  expect(document.activeElement.id).toBe('guide-стоимость-построек-замка');
+  const map = [...container.querySelectorAll('.help-sections a')].find(link => link.textContent === 'Карта');
+  act(() => map.click());
+  expect(document.activeElement.id).toBe('карта');
+  expect(container.querySelector('h1').textContent).toBe('Карта');
+});
+
 test('failed loading can be retried and an unknown article has a recovery link', async () => {
   global.fetch.mockRejectedValueOnce(new Error('network'));
   await mount('/help#не-существует');

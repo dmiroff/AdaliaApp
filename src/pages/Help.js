@@ -8,6 +8,13 @@ import { readSession } from '../http/session';
 import './Help.css';
 
 const classGuideId = 'дерево-классов';
+// The catalogue introductions are standalone answers in the bot. On a continuous
+// page the first chapters already cover those steps.
+const guildIntroductions = {
+  castles: 'В каждой из 11 Обителей есть замок. Если враг отправил армию через карту, сообщите офицеру. Он может выбрать «Усилить гарнизон» в предупреждении. Такую осаду игра рассчитает автоматически.',
+  settlements: 'Помочь со строительством может каждый участник гильдии. Придите в ту же часть Диких Земель, где находится поселение, и внесите материалы в «Сердце поселения».',
+  frontier: 'В «Казне» можно внести монеты или далеоны. В «Донесениях» видны итоги походов. Офицеры отдают приказы. Глава и заместитель также заключают договоры и торгуют.',
+};
 
 const kindNames = { guide: 'Раздел', attribute: 'Атрибут', skill: 'Навык', talent: 'Талант',
   parameter: 'Параметр', term: 'Механика', eon: 'Эон', handbook: 'Руководство', spell: 'Заклинание',
@@ -28,6 +35,77 @@ function HelpText({ text, glossary, currentId, onPreview }) {
       </p>);
 }
 
+function CopyLink({ id, label = 'Скопировать ссылку на статью' }) {
+  const [copied, setCopied] = useState(false);
+  return <button type="button" className="help-copy" onClick={async () => {
+    try {
+      await navigator.clipboard.writeText(new URL(helpHref(id), window.location.origin).href);
+      setCopied(true);
+    } catch { setCopied(false); }
+  }} aria-label={label}>{copied ? '✓ Скопировано' : '↗ Ссылка'}</button>;
+}
+
+function GuildGuide({ data, section, selected, lookup, glossary, onPreview }) {
+  const { key } = useLocation();
+  const root = lookup.get(section.root);
+  const chapters = data.topics.filter(topic => topic.category === section.id && topic.id !== root.id);
+  const rosterPrefix = 'guide-войска-и-герои-поселения-';
+  const roster = chapters.filter(topic => topic.id.startsWith(rosterPrefix));
+  const contents = chapters.filter(topic => !topic.id.startsWith(rosterPrefix));
+
+  useEffect(() => {
+    const target = document.getElementById(selected.id);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+  }, [selected.id, key]);
+
+  const entry = (topic, label = topic.title) => <li key={topic.id}>
+    <Link to={helpHref(topic.id)} aria-current={selected.id === topic.id ? 'location' : undefined}>
+      {label}
+    </Link>
+  </li>;
+
+  return <main className="game-help guild-guide" id={root.id} tabIndex="-1" aria-labelledby="help-title">
+    <nav className="help-sections" aria-label="Разделы справки">
+      <Link to="/help">Вся справка</Link>
+      {data.categories.filter(item => guildIntroductions[item.id]).map(item =>
+        <Link key={item.id} to={helpHref(item.root)} aria-current={item.id === section.id ? 'page' : undefined}>
+          {item.title}
+        </Link>)}
+    </nav>
+    <div className="guild-guide__heading">
+      <h1 id="help-title">{root.title}</h1>
+      <CopyLink key={root.id} id={root.id} label={`Скопировать ссылку на раздел «${root.title}»`} />
+    </div>
+    <div className="help-layout">
+      <nav className="help-index guild-guide__contents" aria-label="Оглавление">
+        <h2>Оглавление</h2>
+        <ul>{contents.map(topic => entry(topic))}</ul>
+        {roster.length > 0 && <>
+          <h3>Войска и герои по стихиям</h3>
+          <ul className="guild-guide__roster">{roster.map(topic => entry(topic, topic.title.split(' — ').pop()))}</ul>
+        </>}
+      </nav>
+      <article className="help-article">
+        <Link className="guild-guide__return" to={helpHref(root.id)}>↑ Оглавление</Link>
+        <div className="help-article__body">
+          <p>{guildIntroductions[section.id]}</p>
+          {chapters.map(topic => <section key={topic.id} id={topic.id} tabIndex="-1" aria-labelledby={`${topic.id}-title`}>
+            <div className="guild-guide__heading">
+              <h2 id={`${topic.id}-title`}>{topic.title}</h2>
+              <CopyLink id={topic.id} label={`Скопировать ссылку на раздел «${topic.title}»`} />
+            </div>
+            <HelpText text={topic.body} currentId={topic.id} glossary={glossary} onPreview={onPreview} />
+            {topic.related.filter(id => lookup.get(id).category !== section.id && id.startsWith('guide-'))
+              .map(id => <p key={id}><Link to={helpHref(id)}>{lookup.get(id).title} →</Link></p>)}
+          </section>)}
+        </div>
+        <Link className="guild-guide__end" to={helpHref(root.id)}>↑ К оглавлению</Link>
+      </article>
+    </div>
+  </main>;
+}
+
 export default function Help() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
@@ -35,7 +113,6 @@ export default function Help() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [preview, setPreview] = useState(null);
-  const [copied, setCopied] = useState(false);
   const searchRef = useRef(null);
   const contentRef = useRef(null);
   const previewRef = useRef(null);
@@ -73,6 +150,7 @@ export default function Help() {
   const selected = lookup.get(selectedId);
   const glossary = useMemo(() => buildGlossary(topics || [], selected), [topics, selected]);
   const section = data?.categories.find(item => item.id === selected?.category);
+  const showGuildGuide = Boolean(guildIntroductions[section?.id]);
   const isSectionRoot = section?.root === selected?.id;
 
   const closePreview = useCallback((restoreFocus = false) => {
@@ -138,17 +216,16 @@ export default function Help() {
   }, []);
   useEffect(() => {
     closePreview();
-    setCopied(false);
     if (showBestiary || showClassGuide || selected) {
       if (selected) setCategory(section?.id || 'all');
       const title = showBestiary ? 'Бестиарий' : showClassGuide ? 'Дерево классов' : selected.title;
       document.title = `${title} — Справка Адалии`;
       // Direct links and browser Back/Forward keep the selected section visible.
-      if (location.hash && !(showClassGuide && selectedClass)) {
+      if (location.hash && !showGuildGuide && !(showClassGuide && selectedClass)) {
         contentRef.current?.scrollIntoView?.({ behavior: 'auto', block: 'start' });
       }
     }
-  }, [selected, section, showClassGuide, showBestiary, selectedClass, location.hash, closePreview]);
+  }, [selected, section, showClassGuide, showBestiary, showGuildGuide, selectedClass, location.hash, closePreview]);
 
   const openTopic = id => {
     closePreview();
@@ -158,6 +235,11 @@ export default function Help() {
     setCategory(value);
     if (!query && value !== 'all') openTopic(data.categories.find(item => item.id === value).root);
   };
+
+  if (showGuildGuide) {
+    return <GuildGuide data={data} section={section} selected={selected} lookup={lookup}
+      glossary={glossary} onPreview={showPreview} />;
+  }
 
   return <main className="game-help" aria-labelledby="help-title">
     <header className="help-hero">
@@ -229,10 +311,7 @@ export default function Help() {
             <div className="help-article__heading"><div>
               <span className="help-eyebrow">{kindNames[selected.kind]}</span>
               <h2 id="help-article-title">{selected.title}</h2>
-            </div><button type="button" className="help-copy" onClick={async () => {
-              try { await navigator.clipboard.writeText(new URL(helpHref(selected.id), window.location.origin).href); setCopied(true); }
-              catch { setCopied(false); }
-            }} aria-label="Скопировать ссылку на статью">{copied ? '✓ Скопировано' : '↗ Ссылка'}</button></div>
+            </div><CopyLink key={selected.id} id={selected.id} /></div>
             <div className="help-article__body" onMouseLeave={leavePreview}>
               <HelpText text={selected.body} glossary={glossary} currentId={selected.id} onPreview={showPreview} />
               {selected.id === 'классы' && <p><Link to={helpHref(classGuideId)}>Открыть карточки классов Т1–Т3 →</Link></p>}
