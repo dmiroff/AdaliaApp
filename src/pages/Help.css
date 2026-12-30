@@ -112,6 +112,30 @@
   font-size: clamp(22px, 2.4vw, 29px);
   margin: 0;
 }
+.settlement-hero {
+  border-top: 1px solid #d6c5a5;
+}
+.settlement-hero summary {
+  padding: 10px 0;
+  cursor: pointer;
+  line-height: 1.5;
+}
+.settlement-hero summary::marker {
+  color: #885422;
+}
+.settlement-hero summary:focus-visible {
+  outline: 2px solid #885422;
+}
+.settlement-hero dl, .settlement-hero p {
+  margin: 0 0 16px 1.2em;
+}
+.settlement-hero dt {
+  font-weight: bold;
+}
+.settlement-hero dd {
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
 .guild-guide .help-copy {
   font-size: 13px;
   color: #69481e;

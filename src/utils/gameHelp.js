@@ -10,6 +10,12 @@ export function validateHelp(data) {
         || !Array.isArray(topic.related) || topic.related.some(id => !ids.has(id))) {
       throw new Error('Некорректная статья справки');
     }
+    if (topic.heroes !== undefined && (!Array.isArray(topic.heroes) || topic.heroes.some(hero =>
+      typeof hero?.name !== 'string' || !Number.isInteger(hero.heart) || !Number.isInteger(hero.essence)
+      || !Array.isArray(hero.skills) || hero.skills.some(skill => typeof skill?.name !== 'string'
+        || !Number.isInteger(skill.level) || typeof skill.effect !== 'string')))) {
+      throw new Error('Некорректная карточка героя поселения');
+    }
   });
   [data.guildTerms, data.forgeTerms].forEach(terms => {
     if (terms !== undefined && (!Array.isArray(terms) || terms.some(term =>
@@ -21,10 +27,19 @@ export function validateHelp(data) {
   return data;
 }
 
+function matchesSearch(topic, words) {
+  if (!words.length) return true;
+  const names = (topic.heroes || []).flatMap(hero => [
+    hero.name, ...hero.skills.map(skill => `${skill.name} ${skill.level}`),
+  ]);
+  const content = normalizeHelp([topic.title, topic.body, ...(topic.aliases || []), ...names].join(' '));
+  return words.every(word => content.includes(word));
+}
+
 export function searchHelp(topics, query, category = 'all') {
   const words = normalizeHelp(query).split(/\s+/).filter(Boolean);
   return topics.filter(topic => (category === 'all' || topic.category === category)
-    && words.every(word => normalizeHelp(`${topic.title} ${topic.body} ${(topic.aliases || []).join(' ')}`).includes(word)))
+    && matchesSearch(topic, words))
     .map((topic, index) => ({ topic, index, score: words.length
       ? (normalizeHelp(topic.title) === normalizeHelp(query) ? 4 : 0)
         + words.filter(word => normalizeHelp(topic.title).includes(word)).length : 0 }))

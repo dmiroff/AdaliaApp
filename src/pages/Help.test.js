@@ -66,6 +66,21 @@ test('search, reset and article links work on the full handbook', async () => {
   expect(container.querySelectorAll('.help-index li')).toHaveLength(data.topics.length);
 });
 
+test('settlement hero summaries show only the requirements and expand to show all skills', async () => {
+  await mount('/help#guide-войска-и-герои-поселения-жизнь');
+  const cards = [...container.querySelectorAll('details.settlement-hero')];
+  const card = cards.find(item => item.querySelector('summary').textContent.includes('Травяной Мастер'));
+  expect(card.querySelector('summary').textContent).toBe('Сердце 8 · Травяной Мастер · 1400');
+  expect(card.open).toBe(false);
+  act(() => card.querySelector('summary').click());
+  expect(card.open).toBe(true);
+  expect([...card.querySelectorAll('dt')].map(item => item.textContent)).toEqual([
+    'Искатель 6', 'Травник 7', 'Добытчик 4',
+  ]);
+  expect(card.textContent).toContain('7–63');
+  expect(cards.find(item => item.textContent.includes('Мастер лука')).textContent).toContain('гарнизон');
+});
+
 test.each(['castles', 'settlements', 'frontier', 'forge'])('the %s guide keeps all chapters on one page', async category => {
   const { root: id, title } = data.categories.find(item => item.id === category);
   const chapters = data.topics.filter(topic => topic.category === category && topic.id !== id);

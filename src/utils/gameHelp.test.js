@@ -48,6 +48,11 @@ test('guild guides explain placement and the two tariffs without server labels',
   const rosters = guilds.filter(topic => topic.id.startsWith('guide-войска-и-герои-поселения-'));
   expect(rosters).toHaveLength(10);
   rosters.forEach(topic => expect(topic.body).toContain('без карты, справа с картой'));
+  const life = rosters.find(topic => topic.id.endsWith('-жизнь'));
+  expect(searchHelp(rosters, 'Наставник Жизни')).toEqual([life]);
+  expect(searchHelp(rosters, 'Травник 10')).toContain(life);
+  expect(searchHelp(rosters, 'Квартирмейстер пепла')[0].heroes.find(hero => hero.name === 'Квартирмейстер пепла')
+    .skills.map(skill => skill.name)).toContain('Прагматик');
 });
 
 test('the siege guide explains defence and timing without exposing enemy scaling', () => {

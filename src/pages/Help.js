@@ -50,6 +50,18 @@ function CopyLink({ id, label = 'Скопировать ссылку на ста
   }} aria-label={label}>{copied ? '✓ Скопировано' : '↗ Ссылка'}</button>;
 }
 
+function SettlementHero({ hero }) {
+  return <details className="settlement-hero">
+    <summary>Сердце {hero.heart} · <strong>{hero.name}</strong> · {hero.essence}</summary>
+    {hero.skills.length ? <dl>
+      {hero.skills.map(skill => <React.Fragment key={skill.name}>
+        <dt>{skill.name} {skill.level}</dt>
+        <dd>{skill.effect}</dd>
+      </React.Fragment>)}
+    </dl> : <p>Боевой герой. После призыва вступает в гарнизон. Его можно назначить командиром отряда на 20 мест.</p>}
+  </details>;
+}
+
 function ChapterGuide({ data, section, selected, lookup, glossary, onPreview }) {
   const { key } = useLocation();
   const root = lookup.get(section.root);
@@ -103,6 +115,7 @@ function ChapterGuide({ data, section, selected, lookup, glossary, onPreview }) 
               <CopyLink id={topic.id} label={`Скопировать ссылку на раздел «${topic.title}»`} />
             </div>
             <HelpText once text={topic.body} currentId={topic.id} glossary={glossary} onPreview={onPreview} />
+            {topic.heroes?.map(hero => <SettlementHero key={hero.name} hero={hero} />)}
             {topic.related.filter(id => lookup.get(id).category !== section.id && id.startsWith('guide-'))
               .map(id => <p key={id}><Link to={helpHref(id)}>{lookup.get(id).title} →</Link></p>)}
           </section>)}
