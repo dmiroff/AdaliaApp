@@ -1005,8 +1005,12 @@ const SettlementStorage = observer(() => {
       if (!current()) return;
       if (result.status !== 200) {
         await fetchStorageData(true);
-        if (current()) return result.message || 'Не удалось забрать ресурс.';
-        return;
+        if (!current()) return;
+        const message = result.message?.trim();
+        if (!message || /^Некорректный запрос[.!]?$/i.test(message)) {
+          return 'Не удалось забрать ресурсы. Проверьте остаток на складе и свободное место в инвентаре.';
+        }
+        return message;
       }
       setShowTakeModal(false);
       setSelectedResource(null);

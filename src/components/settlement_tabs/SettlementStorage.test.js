@@ -118,6 +118,18 @@ test('a sand withdrawal shows the weight and limits the maximum to what fits', a
   expect(settlementService.takeResource).not.toHaveBeenCalled();
 });
 
+test('a generic withdrawal error tells the player what to check', async () => {
+  settlementService.getPlayerResources.mockResolvedValue({status: 200, data: {resources: {}}});
+  settlementService.getStorageData.mockResolvedValue(sand(10));
+  settlementService.takeResource.mockResolvedValue({status: 400, message: 'Некорректный запрос'});
+  await renderStorage('officer');
+  const modal = await choose('Забрать');
+  await click(modal.getByRole('button', {name:'10'}));
+  await click(modal.getByRole('button', {name:/Забрать 10/}));
+  expect(modal.getByText('Не удалось забрать ресурсы. Проверьте остаток на складе и свободное место в инвентаре.')).toBeInTheDocument();
+  expect(settlementService.takeResource).toHaveBeenCalledTimes(1);
+});
+
 test('the server can reject 10 bags after the warehouse changes, without another withdrawal', async () => {
   settlementService.getPlayerResources.mockResolvedValue({status: 200, data: {resources: {}}});
   settlementService.getStorageData.mockResolvedValueOnce(sand(10)).mockResolvedValue(sand(9));
