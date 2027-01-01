@@ -86,6 +86,24 @@ test.each([
     expect(settlementService.getHireCost).toHaveBeenCalledWith(9, id, 0, 1);
 });
 
+test('Necropolis shows both prices and reports the number actually hired', async () => {
+    settlementService.getHireCost.mockResolvedValue({
+        status: 200,
+        data: {
+            buildingKey: 'unit_t1_1', essenceCost: 5, canHire: true,
+            bonusCost: {essenceCost: 10, resourceCosts: {leather_t1: 2}, canHire: false}
+        }
+    });
+    settlementService.hireUnit.mockResolvedValue({status: 200, data: {quantity_hired: 2}});
+    await showGarrison({}, {unit_t1_1: {hire: 'Гоблин-воин', name: 'Здание', level: 1}});
+    await act(async () => fireEvent.click(screen.getByRole('button', {name: 'Нанять'})));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/за 2 бойцов потребуется 10 воплощений/)).toBeInTheDocument();
+    expect(dialog.getByText(/запасов не хватит/)).toBeInTheDocument();
+    await act(async () => fireEvent.click(dialog.getByRole('button', {name: /Нанять 1/})));
+    expect(screen.getByText(/В очередь найма добавлено 2 ×/)).toBeInTheDocument();
+});
+
 test('the hire dialog ignores a late quote for the previous quantity', async () => {
     let finish;
     const first = new Promise(resolve => {finish = resolve;});

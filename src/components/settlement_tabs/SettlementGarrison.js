@@ -381,7 +381,8 @@ const SettlementGarrison = observer(() => {
                 selectedHireUnit.unitId
             );
             if (result.status === 200) {
-                showNotification('success', `${hireQuantity} юнит(ов) "${selectedHireUnit.name} T${selectedTier}" успешно добавлены в очередь найма!`);
+                const hired = result.data?.quantity_hired ?? hireQuantity;
+                showNotification('success', `В очередь найма добавлено ${hired} × ${selectedHireUnit.name} T${selectedTier}`);
                 await refreshSettlement();
                 setShowHireModal(false);
                 setSelectedHireUnit(null);
@@ -1144,6 +1145,18 @@ const SettlementGarrison = observer(() => {
                                                     );
                                                 })}
                                             </div>
+                                        </Alert>
+                                    )}
+                                    {hireCostData.bonusCost && (
+                                        <Alert variant={hireCostData.bonusCost.canHire ? "info" : "warning"} className="mt-3">
+                                            Если «Больше трупов» удвоит отряд, за {hireQuantity * 2} бойцов потребуется{' '}
+                                            {hireCostData.bonusCost.essenceCost} воплощений
+                                            {Object.entries(hireCostData.bonusCost.resourceCosts).map(([code, amount]) => (
+                                                <span key={code}>, {RESOURCE_NAMES[code] || code} × {amount}</span>
+                                            ))}.
+                                            {!hireCostData.bonusCost.canHire && (
+                                                <div>При удвоении запасов не хватит и заказ отменится.</div>
+                                            )}
                                         </Alert>
                                     )}
                                     {!hireCostData.canHire && hireCostData.reasons && (
