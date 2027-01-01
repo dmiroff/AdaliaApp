@@ -30,7 +30,7 @@ export const HIRE_COSTS = {
     6: 72,   // Громовая лягушка
     121: 230, // Ревун
     211: 285, // Тритон-убийца
-    '-124': 550, // Гигант Звука
+    124: 550, // Гигант Звука
     89: 4,    // Фея Льда
     95: 19,   // Мефит Льда
     98: 42,   // Голем снега
@@ -193,10 +193,10 @@ export const UNIT_NAME_TO_ID = {
     "Гоблин Ритма": 116,
     "Флейтист Забвения": 119,
     "Тритон-воин": 210,
-    "Громовая лягушка": 1,
+    "Громовая лягушка": 6,
     "Ревун": 121,
     "Тритон-убийца": 211,
-    "Гигант Звука": -124,
+    "Гигант Звука": 124,
     // Sound T1, T2, T3
     "Жук Грома T1": 1117,
     "Жук Грома T2": 2117,
@@ -213,9 +213,9 @@ export const UNIT_NAME_TO_ID = {
     "Тритон-воин T1": 1210,
     "Тритон-воин T2": 2210,
     "Тритон-воин T3": 3210,
-    "Громовая лягушка T1": 1001,
-    "Громовая лягушка T2": 2001,
-    "Громовая лягушка T3": 3001,
+    "Громовая лягушка T1": 1006,
+    "Громовая лягушка T2": 2006,
+    "Громовая лягушка T3": 3006,
     "Ревун T1": 1121,
     "Ревун T2": 2121,
     "Ревун T3": 3121,
@@ -758,6 +758,19 @@ export const RESOURCE_NAMES = {
     "1175": "Осмий"
 };
 
+// В данных старых поселений название в поле hire может отличаться от названия спутника.
+const HIRE_NAME_ALIASES = {
+    'Гоблин-стрелок': 'Гоблин стрелок',
+    'Вепрь-гигант': 'Вепрь',
+    'Гигантский краб': 'Гигансткий Краб',
+    'Гоблин ритма': 'Гоблин Ритма',
+    'Гигантский ходун': 'Гигантский Ходун',
+    'Голиаф-воин': 'Голиаф воин',
+    'Ямы глиномеса': 'Глиняный голем'
+};
+
+export const resolveHireName = name => HIRE_NAME_ALIASES[name] || name;
+
 // Функция для определения типа поселения по зданиям
 export const determineSettlementType = (buildings, garrison) => {
     if (!buildings || Object.keys(buildings).length === 0) {
@@ -768,16 +781,19 @@ export const determineSettlementType = (buildings, garrison) => {
     
     // Собираем юнитов из зданий для найма
     Object.values(buildings).forEach(building => {
-        if (building.hire && UNIT_TO_SETTLEMENT_TYPE[building.hire]) {
-            allUnits.push(UNIT_TO_SETTLEMENT_TYPE[building.hire]);
+        const type = UNIT_TO_SETTLEMENT_TYPE[resolveHireName(building.hire)];
+        if (type) {
+            allUnits.push(type);
         }
     });
     
     // Собираем юнитов из гарнизона
     if (garrison) {
         Object.values(garrison).forEach(unit => {
-            if (unit.name && UNIT_TO_SETTLEMENT_TYPE[unit.name]) {
-                allUnits.push(UNIT_TO_SETTLEMENT_TYPE[unit.name]);
+            const name = unit.name?.replace(/\s+[ТT][0-3]$/i, '');
+            const type = UNIT_TO_SETTLEMENT_TYPE[resolveHireName(name)];
+            if (type) {
+                allUnits.push(type);
             }
         });
     }
@@ -916,7 +932,7 @@ export const UNIT_WEIGHTS = {
     "-27": 1,   // Медуза Горгона
     "-50": 1,   // Инфернальный Гигант
     "-69": 1,   // Смерч
-    "-124": 1,  // Гигант Звука
+    "124": 1,  // Гигант Звука
     "205": 1,   // Чазм
     
     // Вес 10 (стоимость 850-900)

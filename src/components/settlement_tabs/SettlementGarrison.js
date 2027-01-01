@@ -1,7 +1,6 @@
 import React, { useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { Row, Col, Card, Badge, Button, Alert, Modal, Form, Spinner, Tabs, Tab, InputGroup } from 'react-bootstrap';
 import { observer } from "mobx-react-lite";
-import { toJS } from 'mobx';
 import { Context } from "../../index";
 import GetDataById from '../../http/GetData';
 import { 
@@ -11,6 +10,7 @@ import {
     RESOURCE_NAMES,
     SETTLEMENT_TYPE_NAMES,
     determineSettlementType,
+    resolveHireName,
     UNIT_WEIGHTS
 } from '../../utils/settlementConstants';
 import { settlementService } from '../../services/SettlementService';
@@ -27,61 +27,14 @@ const createUnitIdToName = () => {
 
 const UNIT_ID_TO_NAME = createUnitIdToName();
 
-const parseUnitId = (fullUnitId) => {
-    const id = parseInt(fullUnitId);
-    const absId = Math.abs(id);
-    
-    if (absId < 1000) {
-        return {
-            tier: 0,
-            baseId: id,
-            isNegative: id < 0,
-            fullId: id
-        };
-    }
-    
-    const idStr = String(absId);
-    
-    if (idStr.length === 4) {
-        const tier = parseInt(idStr[0]);
-        const baseId = parseInt(idStr.substring(2));
-        const signedBaseId = id < 0 ? -baseId : baseId;
-        return {
-            tier,
-            baseId: signedBaseId,
-            isNegative: signedBaseId < 0,
-            fullId: id
-        };
-    }
-    
-    return {
-        tier: 0,
-        baseId: id,
-        isNegative: id < 0,
-        fullId: id
-    };
-};
-
-const getUnitNameByFullId = (fullUnitId) => {
-    const parsed = parseUnitId(fullUnitId);
-    const baseName = UNIT_ID_TO_NAME[parsed.baseId] || `Юнит ${parsed.baseId}`;
-    if (parsed.tier > 0) {
-        return `${baseName} T${parsed.tier}`;
-    }
-    return baseName;
-};
-
-const getUnitNameWithoutTier = (fullUnitId) => {
-    const parsed = parseUnitId(fullUnitId);
-    return UNIT_ID_TO_NAME[parsed.baseId] || `Юнит ${parsed.baseId}`;
-};
+// Идентификатор спутника уже включает оснащение. У базовых бойцов встречаются и отрицательные ID.
+const companionName = id => UNIT_ID_TO_NAME[id] || (Number(id) === -124 ? UNIT_ID_TO_NAME[124] : null);
 
 const SettlementGarrison = observer(() => {
     const { settlement, user, guild } = useContext(Context);
     const [selectedUnit, setSelectedUnit] = useState(null);
     const [quantity, setQuantity] = useState(1);
     const [showTakeModal, setShowTakeModal] = useState(false);
-    const [isLoading, setIsLoading] = useState(false);
     const [activeTab, setActiveTab] = useState('garrison');
     const [selectedHireUnit, setSelectedHireUnit] = useState(null);
     const [showHireModal, setShowHireModal] = useState(false);
@@ -92,7 +45,7 @@ const SettlementGarrison = observer(() => {
     const [hireCostLoading, setHireCostLoading] = useState(false);
     const [notification, setNotification] = useState({ show: false, type: '', message: '' });
     const [loadingPlayer, setLoadingPlayer] = useState(false);
-    const [playerPartyData, setPlayerPartyData] = useState(null);
+    const [loadedPlayer, setLoadedPlayer] = useState(null);
     
     const [selectedPartyUnit, setSelectedPartyUnit] = useState(null);
     const [showDischargeModal, setShowDischargeModal] = useState(false);
@@ -112,12 +65,7 @@ const SettlementGarrison = observer(() => {
         setTimeout(() => setNotification({ show: false, type: '', message: '' }), 5000);
     };
 
-    // Данные игрока
-    const playerData = useMemo(() => {
-        if (!user) return null;
-        return toJS(user.user) || toJS(user.player) || toJS(user.currentUser);
-    }, [user]);
-
+    const playerData = loadedPlayer || user?.player_data || user?.player || user?.currentUser || user?.user;
     const playerId = useMemo(() => {
         return user.user?.id;
     }, [user.user]);
@@ -158,10 +106,7 @@ const SettlementGarrison = observer(() => {
                 try {
                     localStorage.setItem('playerData', JSON.stringify(result.data));
                 } catch (e) {}
-                const partyDataFromServer = result.data.pets || result.data.party || {};
-                if (Object.keys(partyDataFromServer).length > 0) {
-                    setPlayerPartyData(partyDataFromServer);
-                }
+                setLoadedPlayer(result.data);
                 return result.data;
             }
         } catch (error) {
@@ -172,71 +117,19 @@ const SettlementGarrison = observer(() => {
     }, [user, loadingPlayer]);
 
     useEffect(() => {
-        const initData = async () => {
-            try {
-                const savedPlayerData = localStorage.getItem('playerData');
-                if (savedPlayerData) {
-                    const parsedData = JSON.parse(savedPlayerData);
-                    const partyFromStorage = parsedData.pets || parsedData.party || {};
-                    if (Object.keys(partyFromStorage).length > 0) {
-                        setPlayerPartyData(partyFromStorage);
-                    }
-                }
-            } catch (e) {}
-            await loadPlayerData();
-        };
-        initData();
+        loadPlayerData();
     }, []);
 
-    useEffect(() => {
-        const loadSettlementData = async () => {
-            setIsLoading(true);
-            try {
-                if (settlement && settlement.fetchData) {
-                    await settlement.fetchData();
-                }
-            } catch (error) {
-                console.error('Error loading settlement data:', error);
-            } finally {
-                setIsLoading(false);
-            }
-        };
-        loadSettlementData();
-    }, [settlement]);
+    const refreshSettlement = () => settlement.fetchSettlementData(guildId);
 
-    const partyData = useMemo(() => {
-        if (playerPartyData && Object.keys(playerPartyData).length > 0) return playerPartyData;
-        if (playerData && (playerData.pets || playerData.party)) {
-            return playerData.pets || playerData.party || {};
-        }
-        try {
-            const savedPlayerData = localStorage.getItem('playerData');
-            if (savedPlayerData) {
-                const parsedData = JSON.parse(savedPlayerData);
-                return parsedData.pets || parsedData.party || {};
-            }
-        } catch (e) {}
-        return {};
-    }, [playerData, playerPartyData]);
+    const partyData = playerData?.pets || playerData?.party || {};
 
-    const settlementData = useMemo(() => {
-        if (!settlement) return null;
-        return toJS(settlement);
-    }, [settlement]);
-
-    const garrisonData = useMemo(() => {
-        return settlementData?._settlementData?.garrison || {};
-    }, [settlementData]);
-
-    const buildingsData = useMemo(() => {
-        return settlementData?._settlementData?.buildings || {};
-    }, [settlementData]);
+    const settlementData = settlement.settlementData || settlement._settlementData;
+    const garrisonData = settlementData?.garrison || {};
+    const buildingsData = settlementData?.buildings || {};
 
     const currentResources = useMemo(() => {
-        const resources = settlementData?.resources || 
-                         settlementData?._settlementData?.resources || 
-                         settlementData?._settlementData?.storage || 
-                         settlementData?.storage || {};
+        const resources = settlementData?.resources || settlementData?.storage || {};
         const formatted = {};
         Object.entries(resources).forEach(([key, value]) => {
             formatted[String(key)] = value;
@@ -245,7 +138,7 @@ const SettlementGarrison = observer(() => {
     }, [settlementData]);
 
     const currentEssence = useMemo(() => {
-        return settlementData?._settlementData?.current_essence || 0;
+        return settlementData?.current_essence || 0;
     }, [settlementData]);
 
     const smithLevel = useMemo(() => {
@@ -263,7 +156,7 @@ const SettlementGarrison = observer(() => {
             Object.entries(buildingsData).forEach(([buildingKey, buildingData]) => {
                 if (buildingData.hire) {
                     const unitName = buildingData.hire;
-                    const unitId = buildingData.hire_id ?? UNIT_NAME_TO_ID[unitName];
+                    const unitId = buildingData.hire_id ?? UNIT_NAME_TO_ID[resolveHireName(unitName)];
                     let baseCost = buildingData.hire_cost ?? 100;
                     if (unitId !== undefined && buildingData.hire_cost === undefined) {
                         const costKey = unitId < 0 ? unitId.toString() : unitId;
@@ -309,109 +202,26 @@ const SettlementGarrison = observer(() => {
         return 1;
     }, []);
 
-    const currentPartyCount = useMemo(() => {
-        if (!partyData || typeof partyData !== 'object' || Object.keys(partyData).length === 0) return 0;
-        let total = 0;
-        if (Array.isArray(partyData)) {
-            partyData.forEach(pet => {
-                if (!pet || typeof pet !== 'object') return;
-                total += parseInt(pet.amount) || parseInt(pet.count) || 0;
-            });
-        } else {
-            Object.entries(partyData).forEach(([key, pet]) => {
-                if (typeof pet === 'number') total += pet;
-                else if (pet && typeof pet === 'object') {
-                    total += parseInt(pet.amount) || parseInt(pet.count) || 0;
-                }
-            });
-        }
-        return total;
-    }, [partyData]);
-
-    const remainingSlots = useMemo(() => {
-        return Math.max(0, maxPartySize - currentPartyCount);
-    }, [maxPartySize, currentPartyCount]);
-
     const partyList = useMemo(() => {
-        if (!partyData || typeof partyData !== 'object' || Object.keys(partyData).length === 0) return [];
         const list = [];
-        if (Array.isArray(partyData)) {
-            partyData.forEach((pet, index) => {
-                if (!pet || typeof pet !== 'object') return;
-                const fullUnitId = pet.pet_id || pet.id || index;
-                const parsed = parseUnitId(fullUnitId);
-                const unitName = getUnitNameByFullId(fullUnitId);
-                const unitNameWithoutTier = getUnitNameWithoutTier(fullUnitId);
-                const weight = getUnitWeight(fullUnitId);
-                const amount = parseInt(pet.amount) || parseInt(pet.count) || 0;
-                if (amount > 0) {
-                    list.push({
-                        id: fullUnitId,
-                        fullId: fullUnitId,
-                        baseId: parsed.baseId,
-                        name: unitName,
-                        nameWithoutTier: unitNameWithoutTier,
-                        tier: parsed.tier,
-                        amount,
-                        weightPerUnit: weight,
-                        totalWeight: amount * weight,
-                        fights: pet.fights || 'no'
-                    });
-                }
-            });
-        } else {
-            Object.entries(partyData).forEach(([key, pet]) => {
-                if (typeof pet === 'number') {
-                    const fullUnitId = key;
-                    const parsed = parseUnitId(fullUnitId);
-                    const unitName = getUnitNameByFullId(fullUnitId);
-                    const unitNameWithoutTier = getUnitNameWithoutTier(fullUnitId);
-                    const weight = getUnitWeight(fullUnitId);
-                    const amount = pet;
-                    if (amount > 0) {
-                        list.push({
-                            id: fullUnitId,
-                            fullId: fullUnitId,
-                            baseId: parsed.baseId,
-                            name: unitName,
-                            nameWithoutTier: unitNameWithoutTier,
-                            tier: parsed.tier,
-                            amount,
-                            weightPerUnit: weight,
-                            totalWeight: amount * weight,
-                            fights: 'no'
-                        });
-                    }
-                } else if (pet && typeof pet === 'object') {
-                    let fullUnitId;
-                    if (pet.pet_id !== undefined) fullUnitId = pet.pet_id;
-                    else if (pet.id !== undefined) fullUnitId = pet.id;
-                    else if (!isNaN(parseInt(key))) fullUnitId = parseInt(key);
-                    else return;
-                    const parsed = parseUnitId(fullUnitId);
-                    const unitName = getUnitNameByFullId(fullUnitId);
-                    const unitNameWithoutTier = getUnitNameWithoutTier(fullUnitId);
-                    const weight = getUnitWeight(fullUnitId);
-                    const amount = parseInt(pet.amount) || parseInt(pet.count) || 0;
-                    if (amount > 0) {
-                        list.push({
-                            id: fullUnitId,
-                            fullId: fullUnitId,
-                            baseId: parsed.baseId,
-                            name: unitName,
-                            nameWithoutTier: unitNameWithoutTier,
-                            tier: parsed.tier,
-                            amount,
-                            weightPerUnit: weight,
-                            totalWeight: amount * weight,
-                            fights: pet.fights || 'no'
-                        });
-                    }
-                }
+        for (const [key, pet] of Object.entries(partyData)) {
+            const fullId = String(pet?.pet_id ?? pet?.id ?? key);
+            const amount = Number.parseInt(pet?.amount ?? pet?.count ?? pet, 10);
+            if (!Number.isInteger(Number(fullId)) || !(amount > 0)) continue;
+            const weightPerUnit = getUnitWeight(fullId);
+            list.push({
+                fullId,
+                name: companionName(fullId) || `Юнит ${fullId}`,
+                amount,
+                weightPerUnit,
+                totalWeight: amount * weightPerUnit
             });
         }
         return list;
     }, [partyData, getUnitWeight]);
+
+    const currentPartyCount = partyList.reduce((sum, pet) => sum + pet.amount, 0);
+    const remainingSlots = Math.max(0, maxPartySize - currentPartyCount);
 
     const currentPartyWeight = useMemo(() => {
         return partyList.reduce((sum, pet) => sum + (pet.totalWeight || 0), 0);
@@ -425,34 +235,33 @@ const SettlementGarrison = observer(() => {
         return tiers;
     }, [smithLevel]);
 
-    // Новая функция получения стоимости найма с сервера
-    const fetchHireCost = useCallback(async (unitId, tier, quantity) => {
-        if (guildId == null || !unitId) return;
-        setHireCostLoading(true);
-        try {
-            const result = await settlementService.getHireCost(guildId, unitId, tier, quantity);
-            if (result.status === 200) {
-                setHireCostData(result.data);
-            } else {
-                setHireCostData(null);
-                showNotification('error', result.message || 'Не удалось рассчитать стоимость');
-            }
-        } catch (error) {
-            console.error(error);
-            setHireCostData(null);
-        } finally {
-            setHireCostLoading(false);
-        }
-    }, [guildId]);
-
-    // При изменении параметров найма пересчитываем стоимость
     useEffect(() => {
-        if (selectedHireUnit && selectedHireUnit.unitId !== undefined && showHireModal) {
-            fetchHireCost(selectedHireUnit.unitId, selectedTier, hireQuantity);
-        } else {
-            setHireCostData(null);
+        setHireCostData(null);
+        const unitId = selectedHireUnit?.unitId;
+        if (!showHireModal || guildId == null || unitId == null) {
+            setHireCostLoading(false);
+            return;
         }
-    }, [selectedHireUnit, selectedTier, hireQuantity, showHireModal]);
+        let current = true;
+        setHireCostLoading(true);
+        const fetchHireCost = async () => {
+            try {
+                const result = await settlementService.getHireCost(guildId, unitId, selectedTier, hireQuantity);
+                if (!current) return;
+                if (result.status === 200) {
+                    setHireCostData(result.data);
+                } else {
+                    showNotification('error', result.message || 'Не удалось рассчитать стоимость');
+                }
+            } catch {
+                if (current) showNotification('error', 'Не удалось рассчитать стоимость');
+            } finally {
+                if (current) setHireCostLoading(false);
+            }
+        };
+        fetchHireCost();
+        return () => { current = false; };
+    }, [guildId, selectedHireUnit, selectedTier, hireQuantity, showHireModal]);
 
     const checkPartySpaceForTake = useCallback((unitId, quantity) => {
         if (remainingSlots <= 0) return { available: false, message: 'В отряде нет свободного места' };
@@ -462,7 +271,7 @@ const SettlementGarrison = observer(() => {
 
     const refreshAllData = async () => {
         try {
-            if (settlement && settlement.fetchData) await settlement.fetchData();
+            await refreshSettlement();
             await loadPlayerData(true);
             showNotification('info', 'Данные обновлены');
         } catch (error) {
@@ -540,7 +349,7 @@ const SettlementGarrison = observer(() => {
             if (result.status === 200) {
                 showNotification('success', result.message || `Успешно взято ${quantity} юнитов из гарнизона`);
                 await Promise.all([
-                    settlement.fetchData?.(),
+                    refreshSettlement(),
                     loadPlayerData(true)
                 ]);
                 setShowTakeModal(false);
@@ -560,7 +369,7 @@ const SettlementGarrison = observer(() => {
             showNotification('error', 'Вы не состоите в гильдии');
             return;
         }
-        if (!selectedHireUnit || !hireCostData) return;
+        if (!selectedHireUnit || hireCostLoading || !hireCostData?.canHire) return;
         setHireLoading(true);
         try {
             const result = await settlementService.hireUnit(
@@ -573,7 +382,7 @@ const SettlementGarrison = observer(() => {
             );
             if (result.status === 200) {
                 showNotification('success', `${hireQuantity} юнит(ов) "${selectedHireUnit.name} T${selectedTier}" успешно добавлены в очередь найма!`);
-                await settlement.fetchData?.();
+                await refreshSettlement();
                 setShowHireModal(false);
                 setSelectedHireUnit(null);
                 setHireQuantity(1);
@@ -621,8 +430,7 @@ const SettlementGarrison = observer(() => {
             return;
         }
 
-        const parsed = parseUnitId(selectedPartyUnit.fullId);
-        if (!UNIT_ID_TO_NAME[parsed.baseId]) {
+        if (!companionName(selectedPartyUnit.fullId)) {
             showNotification('error', `Нельзя сложить юнита "${selectedPartyUnit.name}": неизвестный тип юнита.`);
             setShowStoreModal(false);
             return;
@@ -639,7 +447,7 @@ const SettlementGarrison = observer(() => {
             if (result.status === 200) {
                 showNotification('success', result.message || `Успешно сложено ${storeQuantity} юнитов в гарнизон`);
                 await Promise.all([
-                    settlement.fetchData?.(),
+                    refreshSettlement(),
                     loadPlayerData(true)
                 ]);
                 setShowStoreModal(false);
@@ -661,7 +469,7 @@ const SettlementGarrison = observer(() => {
         const originalName = unitData.name || `Юнит ${unitId}`;
         const { tier, nameWithoutTier } = extractTierFromName(originalName);
         const displayName = nameWithoutTier;
-        const unitType = UNIT_NAME_TO_ID[nameWithoutTier] ? 'Доступен для найма' : 'Особый юнит';
+        const unitType = companionName(unitId) ? 'Доступен для найма' : 'Особый юнит';
         const canTake = remainingSlots > 0;
 
         return (
@@ -804,7 +612,7 @@ const SettlementGarrison = observer(() => {
         );
     }
 
-    if (isLoading) {
+    if (settlement.loading && !settlementData) {
         return (
             <Card className="fantasy-card">
                 <Card.Body className="text-center py-5">
@@ -908,7 +716,7 @@ const SettlementGarrison = observer(() => {
                     {partyList && partyList.length > 0 ? (
                         <div className="party-list">
                             {partyList.map((pet, index) => (
-                                <div key={pet.id || index} className="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                                <div key={pet.fullId || index} className="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
                                     <div>
                                         <span className="fantasy-text-dark">{pet.name}: {pet.amount}</span>
                                         <small className="text-muted ms-2">(вес: {pet.weightPerUnit} ед.)</small>
@@ -1356,7 +1164,7 @@ const SettlementGarrison = observer(() => {
                         setShowHireModal(false);
                         setHireCostData(null);
                     }} disabled={hireLoading} className="mass-cancel-btn">Отмена</Button>
-                    <Button variant="success" onClick={handleHireUnit} disabled={hireLoading || !hireCostData?.canHire} className="mass-submit-btn mass-submit-gold">
+                    <Button variant="success" onClick={handleHireUnit} disabled={hireLoading || hireCostLoading || !hireCostData?.canHire} className="mass-submit-btn mass-submit-gold">
                         {hireLoading ? (
                             <><span className="spinner-border spinner-border-sm me-2" role="status"></span>Наём...</>
                         ) : (
