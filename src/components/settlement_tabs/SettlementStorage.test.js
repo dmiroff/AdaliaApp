@@ -8,7 +8,7 @@ import SettlementStorage from './SettlementStorage';
 
 jest.mock('../../index', () => ({ Context: require('react').createContext(null) }));
 jest.mock('../../services/SettlementService', () => ({
-  settlementService: { getPlayerResources: jest.fn(), getStorageData: jest.fn(), storeAllResources: jest.fn(), storeResource: jest.fn() }
+  settlementService: { getPlayerResources: jest.fn(), getStorageData: jest.fn(), storeAllResources: jest.fn(), storeResource: jest.fn(), takeResource: jest.fn() }
 }));
 
 let root;
@@ -100,6 +100,65 @@ const choose = async name => {
 };
 const change = async (control, value) => act(async () => fireEvent.change(control, {target: {value}}));
 const click = async control => act(async () => fireEvent.click(control));
+
+const sand = (max_quantity, amount = 170) => ({
+  status: 200, data: {resources: {117: {count: amount}}, withdrawal_limits: {117: {max_quantity, weight: 5}}}
+});
+
+test('a sand withdrawal shows the weight and limits the maximum to what fits', async () => {
+  settlementService.getPlayerResources.mockResolvedValue({status: 200, data: {resources: {}}});
+  settlementService.getStorageData.mockResolvedValue(sand(9));
+  await renderStorage('officer');
+  const modal = await choose('Забрать');
+  expect(modal.getByText('Можно забрать до 9 шт.')).toBeInTheDocument();
+  await click(modal.getByRole('button', {name:'Макс'}));
+  expect(modal.getByRole('spinbutton')).toHaveValue(9);
+  expect(modal.getByText('45')).toBeInTheDocument();
+  expect(modal.getByRole('button', {name:'10'})).toBeDisabled();
+  expect(settlementService.takeResource).not.toHaveBeenCalled();
+});
+
+test('the server can reject 10 bags after the warehouse changes, without another withdrawal', async () => {
+  settlementService.getPlayerResources.mockResolvedValue({status: 200, data: {resources: {}}});
+  settlementService.getStorageData.mockResolvedValueOnce(sand(10)).mockResolvedValue(sand(9));
+  const message = 'Недостаточно свободного места в инвентаре. Можно забрать до 9 шт.';
+  settlementService.takeResource.mockResolvedValue({status:400, message});
+  await renderStorage('leader');
+  const modal = await choose('Забрать');
+  await click(modal.getByRole('button', {name:'10'}));
+  expect(modal.getByText('Вес выбранных ресурсов').parentElement).toHaveTextContent('50');
+  await click(modal.getByRole('button', {name:/Забрать 10/}));
+  expect(settlementService.takeResource).toHaveBeenCalledTimes(1);
+  expect(settlementService.takeResource).toHaveBeenCalledWith(8,42,117,10);
+  expect(modal.getByText(message)).toBeInTheDocument();
+  expect(modal.getByRole('spinbutton')).toHaveValue(9);
+  expect(modal.getByRole('button', {name:/Забрать 9/})).toBeEnabled();
+});
+
+test('the warehouse is refreshed after a completed withdrawal', async () => {
+  settlementService.getPlayerResources.mockResolvedValue({status: 200, data: {resources: {}}});
+  settlementService.getStorageData.mockResolvedValueOnce(sand(10)).mockResolvedValue(sand(0,160));
+  settlementService.takeResource.mockResolvedValue({status:200, message:'Забрано 10 мешков песка'});
+  await renderStorage('leader');
+  const modal = await choose('Забрать');
+  await click(modal.getByRole('button', {name:'10'}));
+  await click(modal.getByRole('button', {name:/Забрать 10/}));
+  expect(settlementService.takeResource).toHaveBeenCalledTimes(1);
+  expect(container.textContent).toContain('160');
+  expect(container.textContent).toContain('Забрано 10 мешков песка');
+});
+
+test('a stale response empties the selection when another player took the last bags', async () => {
+  settlementService.getPlayerResources.mockResolvedValue({status: 200, data: {resources: {}}});
+  settlementService.getStorageData.mockResolvedValueOnce(sand(10)).mockResolvedValue({status: 200, data: {resources: {}}});
+  settlementService.takeResource.mockResolvedValue({status:400, message:'На складе нет этого ресурса'});
+  await renderStorage('officer');
+  const modal = await choose('Забрать');
+  await click(modal.getByRole('button', {name:/Забрать 1/}));
+  expect(modal.getByText('На складе нет этого ресурса')).toBeInTheDocument();
+  expect(modal.getByRole('button', {name:/Забрать 0/})).toBeDisabled();
+  expect(settlementService.takeResource).toHaveBeenCalledTimes(1);
+});
 
 test('chooses a specific server-authorized construction stack, validates quantity and updates the warehouse after confirmation', async () => {
   settlementService.getPlayerResources.mockResolvedValue({status: 200, data: {resources: {112: {count: 8}, 114: {count: 15}, 413: {count: 12}}}});

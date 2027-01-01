@@ -370,23 +370,29 @@ const TakeResourceModal = ({
   onClose, 
   resource, 
   onTake,
+  limit,
   loading = false,
   canTake = true
 }) => {
   const [quantity, setQuantity] = useState(1);
   const [alert, setAlert] = useState(null);
 
+  const maximum = Math.min(resource?.amount ?? 0, limit?.max_quantity ?? Infinity);
+  const canTakeSelectedAmount = quantity > 0 && quantity <= maximum;
+
   useEffect(() => {
-    if (resource) {
-      setQuantity(1);
-      setAlert(null);
-    }
-  }, [resource]);
+    setQuantity(1);
+    setAlert(null);
+  }, [resource?.id]);
+
+  useEffect(() => {
+    setQuantity(value => Math.min(Math.max(1, value), maximum));
+  }, [maximum]);
 
   const handleQuantityChange = (value) => {
     const newValue = parseInt(value) || 1;
-    const max = resource?.amount || 1;
-    setQuantity(Math.min(Math.max(1, newValue), max));
+    setAlert(null);
+    setQuantity(Math.min(Math.max(1, newValue), maximum));
   };
 
   const handleInputChange = (value) => {
@@ -397,18 +403,8 @@ const TakeResourceModal = ({
     handleQuantityChange(numValue);
   };
 
-  const handleSetMax = () => {
-    if (resource) {
-      setQuantity(resource.amount);
-    }
-  };
-
-  const handleSetMin = () => {
-    setQuantity(1);
-  };
-
   const handleSubmit = async () => {
-    if (!resource || !canTake) return;
+    if (!resource || !canTake || !canTakeSelectedAmount || loading) return;
     
     if (isLeatherResource(resource.id)) {
       setAlert({
@@ -420,7 +416,9 @@ const TakeResourceModal = ({
     
     try {
       const resourceIdForApi = getResourceIdForApi(resource.id);
-      await onTake(resourceIdForApi, quantity);
+      setAlert(null);
+      const error = await onTake(resourceIdForApi, quantity);
+      if (error) setAlert({type: 'danger', message: error});
     } catch (error) {
       setAlert({
         type: 'danger',
@@ -431,7 +429,6 @@ const TakeResourceModal = ({
 
   if (!resource) return null;
 
-  const canTakeSelectedAmount = quantity <= resource.amount && quantity > 0;
   const isLeather = isLeatherResource(resource.id);
 
   return (
@@ -494,10 +491,13 @@ const TakeResourceModal = ({
           <div className="d-flex justify-content-between align-items-center mb-2">
             <span className="fantasy-text-dark">Количество для забора</span>
             <span className="fantasy-text-muted">
-              доступно: {safeToString(resource.amount)} шт
+              На складе: {safeToString(resource.amount)} шт
             </span>
           </div>
 
+          {limit && maximum > 0 && (
+            <p className="fantasy-text-dark">Можно забрать до {maximum} шт.</p>
+          )}
           <div className="d-flex flex-column gap-3">
             <div className="d-flex align-items-center gap-3">
               <span className="fantasy-text-dark">Прямой ввод:</span>
@@ -505,8 +505,8 @@ const TakeResourceModal = ({
                 <Button
                   variant="outline-secondary"
                   size="sm"
-                  onClick={handleSetMin}
-                  disabled={quantity <= 1 || loading || !canTake || isLeather}
+                  onClick={() => handleQuantityChange(1)}
+                  disabled={quantity <= 1 || loading || !canTake || isLeather || !maximum}
                   className="fantasy-btn"
                   title="Установить минимум"
                 >
@@ -517,7 +517,7 @@ const TakeResourceModal = ({
                   <Button
                     variant="outline-secondary"
                     onClick={() => handleQuantityChange(quantity - 1)}
-                    disabled={quantity <= 1 || loading || !canTake || isLeather}
+                    disabled={quantity <= 1 || loading || !canTake || isLeather || !maximum}
                     className="fantasy-btn"
                   >
                     -
@@ -525,16 +525,16 @@ const TakeResourceModal = ({
                   <Form.Control
                     type="number"
                     min="1"
-                    max={resource.amount}
+                    max={Math.max(1, maximum)}
                     value={quantity}
                     onChange={(e) => handleInputChange(e.target.value)}
                     className="text-center fantasy-input"
-                    disabled={loading || !canTake || isLeather}
+                    disabled={loading || !canTake || isLeather || !maximum}
                   />
                   <Button
                     variant="outline-secondary"
                     onClick={() => handleQuantityChange(quantity + 1)}
-                    disabled={quantity >= resource.amount || loading || !canTake || isLeather}
+                    disabled={quantity >= maximum || loading || !canTake || isLeather || !maximum}
                     className="fantasy-btn"
                   >
                     +
@@ -544,8 +544,8 @@ const TakeResourceModal = ({
                 <Button
                   variant="outline-secondary"
                   size="sm"
-                  onClick={handleSetMax}
-                  disabled={quantity >= resource.amount || loading || !canTake || isLeather}
+                  onClick={() => handleQuantityChange(maximum)}
+                  disabled={quantity >= maximum || loading || !canTake || isLeather || !maximum}
                   className="fantasy-btn"
                   title="Установить максимум"
                 >
@@ -558,11 +558,11 @@ const TakeResourceModal = ({
               <span className="fantasy-text-dark">Ползунок:</span>
               <Form.Range
                 min="1"
-                max={resource.amount}
+                max={Math.max(1, maximum)}
                 value={quantity}
                 onChange={(e) => handleQuantityChange(parseInt(e.target.value))}
                 className="flex-grow-1"
-                disabled={loading || !canTake || isLeather}
+                disabled={loading || !canTake || isLeather || !maximum}
               />
             </div>
 
@@ -574,10 +574,10 @@ const TakeResourceModal = ({
                     key={num}
                     variant="outline-primary"
                     size="sm"
-                    onClick={() => handleQuantityChange(Math.min(num, resource.amount))}
-                    disabled={loading || !canTake || isLeather || num > resource.amount}
+                    onClick={() => handleQuantityChange(num)}
+                    disabled={loading || !canTake || isLeather || num > maximum}
                     className="fantasy-btn"
-                    active={quantity === Math.min(num, resource.amount)}
+                    active={quantity === num}
                   >
                     {num}
                   </Button>
@@ -596,7 +596,7 @@ const TakeResourceModal = ({
               <div 
                 className="progress-bar bg-primary" 
                 role="progressbar" 
-                style={{ width: `${(quantity / resource.amount) * 100}%` }}
+                style={{ width: `${resource.amount ? (quantity / resource.amount) * 100 : 0}%` }}
                 aria-valuenow={quantity}
                 aria-valuemin="0"
                 aria-valuemax={resource.amount}
@@ -607,15 +607,13 @@ const TakeResourceModal = ({
 
         <div className="fantasy-card mb-3">
           <div className="row text-center">
-            <div className="col-6">
-              <div className="mb-2">
-                <div className="fantasy-text-muted">Будет занято в инвентаре:</div>
-                <div className="fantasy-text-dark fs-5">
-                  {quantity} слот(ов)
-                </div>
+            {limit?.weight != null && (
+              <div className="col-6">
+                <div className="fantasy-text-muted">Вес выбранных ресурсов</div>
+                <div className="fantasy-text-dark fs-5">{Number((quantity * limit.weight).toFixed(6))}</div>
               </div>
-            </div>
-            <div className="col-6">
+            )}
+            <div className={limit?.weight != null ? 'col-6' : 'col-12'}>
               <div className="mb-2">
                 <div className="fantasy-text-muted">Будет забрано:</div>
                 <div className="fantasy-text-dark fs-5">
@@ -640,10 +638,10 @@ const TakeResourceModal = ({
           </Alert>
         )}
 
-        {!canTakeSelectedAmount && canTake && !isLeather && (
+        {!alert && !canTakeSelectedAmount && canTake && !isLeather && (
           <Alert variant="danger" className="fantasy-alert mt-3">
             <i className="fas fa-exclamation-triangle me-2"></i>
-            Невозможно забрать указанное количество!
+            {limit?.reason || 'Невозможно забрать указанное количество.'}
           </Alert>
         )}
       </Modal.Body>
@@ -995,46 +993,31 @@ const SettlementStorage = observer(() => {
   
   const handleTakeResource = async (resourceId, quantity) => {
     if (pendingOperation.current) return;
-    if (!hasGuildData) {
-      showNotification('error', 'Вы не состоите в гильдии');
-      return;
-    }
-    if (!playerId) {
-      showNotification('error', 'Не удалось определить ID игрока');
-      return;
-    }
-    
+    if (!hasGuildData) return 'Вы не состоите в гильдии';
+    if (!playerId) return 'Не удалось определить ID игрока';
+
+    const session = readSession();
+    const current = () => scopeRef.current === scope && isSessionCurrent(session);
     pendingOperation.current = true;
     setTakeLoading(true);
     try {
-      const finalResourceId = resourceId;
-      
-      console.log('Забор ресурса:', {
-        guildId,
-        playerId,
-        resourceId: finalResourceId,
-        quantity
-      });
-      
-      const result = await settlementService.takeResource(guildId, playerId, finalResourceId, quantity);
-      
-      if (result.status === 200) {
-        showNotification('success', result.message || 'Ресурс успешно забран');
-        await refreshAllData(false);
-        setShowTakeModal(false);
-        setSelectedResource(null);
-      } else {
-        showNotification('error', result.message || 'Произошла ошибка при взятии ресурса');
+      const result = await settlementService.takeResource(guildId, playerId, resourceId, quantity);
+      if (!current()) return;
+      if (result.status !== 200) {
+        await fetchStorageData(true);
+        if (current()) return result.message || 'Не удалось забрать ресурс.';
+        return;
       }
-    } catch (error) {
-      console.error('Error taking resource:', error);
-      showNotification('error', error.message || 'Произошла ошибка при взятии ресурса');
+      setShowTakeModal(false);
+      setSelectedResource(null);
+      showNotification('success', result.message || 'Ресурс успешно забран');
+      await refreshAllData(false);
     } finally {
       pendingOperation.current = false;
       setTakeLoading(false);
     }
   };
-  
+
   const handleStoreAllConstruction = async () => {
     if (pendingOperation.current || !canStoreConstruction) return;
     if (!hasGuildData) {
@@ -1623,7 +1606,11 @@ const SettlementStorage = observer(() => {
           setShowTakeModal(false);
           setSelectedResource(null);
         }}
-        resource={selectedResource}
+        resource={selectedResource && {
+          ...selectedResource,
+          amount: getResourceCount(storageData[selectedResource.id])
+        }}
+        limit={snapshot?.withdrawal_limits?.[selectedResource?.id]}
         onTake={handleTakeResource}
         loading={takeLoading}
         canTake={canTakeResources}

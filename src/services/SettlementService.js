@@ -399,8 +399,6 @@ export const storeToGarrison = async (guildId, playerId, unitId, amount = 1) => 
 // Забрать ресурс со склада
 export const takeResource = async (guildId, playerId, resourceId, quantity) => {
   try {
-    console.log(`🔄 Запрос забора ресурса: guildId=${guildId}, playerId=${playerId}, resourceId=${resourceId}, quantity=${quantity}`);
-    
     const response = await apiClient.post(
       `/guild/${guildId}/settlement/storage/take`,
       { 
@@ -419,41 +417,6 @@ export const takeResource = async (guildId, playerId, resourceId, quantity) => {
       message: response.data.message || "Ресурс успешно забран"
     };
   } catch (error) {
-    console.error("❌ Ошибка забора ресурса:", error);
-    
-    // Обработка специфических ошибок
-    if (error.response?.status === 404) {
-      return {
-        status: 404,
-        message: "Вы должны быть в поселении",
-        data: null
-      };
-    }
-    
-    if (error.response?.status === 403) {
-      return {
-        status: 403,
-        message: "У вас недостаточно прав для забора ресурсов",
-        data: null
-      };
-    }
-    
-    if (error.response?.status === 400) {
-      return {
-        status: 400,
-        message: "Некорректный запрос",
-        data: null
-      };
-    }
-    
-    if (error.response?.status === 422) {
-      return {
-        status: 422,
-        message: "Ошибка валидации данных",
-        data: null
-      };
-    }
-    
     return {
       status: error.response?.status || 500,
       message: extractErrorMessage(error),
