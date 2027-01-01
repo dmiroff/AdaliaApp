@@ -24,6 +24,8 @@ function matchesCondition(item, {field, operator, value}) {
     }
     if (booleanFields.includes(field)) return isTrue(actual) === (value === 'true');
     if (!numericFields.includes(field)) return String(actual || 'none') === value;
+    // A missing level is unknown, and zero means the item has no level badge.
+    if (field === 'level' && (!Number.isFinite(Number(actual)) || Number(actual) <= 0)) return false;
     const left = numberValue(actual);
     const right = Number(value);
     switch (operator) {

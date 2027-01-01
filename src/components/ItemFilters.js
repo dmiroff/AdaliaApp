@@ -83,10 +83,14 @@ export default function ItemFilters({
                 {fields.includes('level') && <fieldset className="item-filters-level">
                     <legend>Уровень</legend>
                     <div>
-                        <input className="form-control" aria-label="Уровень от" placeholder="От" type="number" min="0"
-                            max={draft.maxLevel || undefined} value={draft.minLevel} onChange={e => update('minLevel', e.target.value)}/>
-                        <input className="form-control" aria-label="Уровень до" placeholder="До" type="number"
-                            min={draft.minLevel || 0} value={draft.maxLevel} onChange={e => update('maxLevel', e.target.value)}/>
+                        <label>От
+                            <input className="form-control" aria-label="Уровень от" type="number" min="1"
+                                max={draft.maxLevel || undefined} value={draft.minLevel} onChange={e => update('minLevel', e.target.value)}/>
+                        </label>
+                        <label>До
+                            <input className="form-control" aria-label="Уровень до" type="number"
+                                min={draft.minLevel || 1} value={draft.maxLevel} onChange={e => update('maxLevel', e.target.value)}/>
+                        </label>
                     </div>
                 </fieldset>}
                 {quickFields.map(quickSelect)}
